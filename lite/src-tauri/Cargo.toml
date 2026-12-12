@@ -1,12 +1,15 @@
 [package]
 name = "aibench-lite"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+winreg = "0.56"
+semver = "1"
+tokio = { version = "1", features = ["time"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"

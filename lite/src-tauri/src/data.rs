@@ -315,6 +315,30 @@ pub fn prompts(root: &Path, cfg: &Config, channel: &str, a: &Value) -> Result<Va
             Value::Array(items)
         }
         "prompts:exportOne" => json!(export(&cfg.export_path, &get(&db, id)?)?),
+        "prompts:import" => {
+            let rows = a[0].as_array().context("导入内容无效")?;
+            ensure!((1..=1000).contains(&rows.len()), "每次可导入 1 至 1000 条");
+            let mut added = 0;
+            let mut existing =
+                db.prepare("SELECT 1 FROM prompts WHERE title=? AND body=? LIMIT 1")?;
+            for row in rows {
+                crate::imports::validate(row)?;
+                let title = text(&row["title"])?.trim();
+                let body = text(&row["body"])?;
+                if existing.exists(params![title, body])? {
+                    continue;
+                }
+                let tags = row.get("tags").cloned().unwrap_or(json!([]));
+                save(
+                    &db,
+                    &Uuid::new_v4().to_string(),
+                    &json!([title, body, tags]),
+                    true,
+                )?;
+                added += 1;
+            }
+            json!({"added":added,"skipped":rows.len()-added})
+        }
         "prompts:create" => save(&db, &Uuid::new_v4().to_string(), a, true)?,
         "prompts:update" => save(&db, id, &json!([a[1], a[2], a[3]]), false)?,
         "prompts:favorite" => {

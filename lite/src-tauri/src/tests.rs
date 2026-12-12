@@ -124,3 +124,87 @@ fn rejects_unsafe_paths_and_newer_schema() -> Result<()> {
     assert!(data::db(dir.path()).is_err());
     Ok(())
 }
+
+#[test]
+fn import_is_atomic_and_preserves_distinct_bodies() -> Result<()> {
+    let (dir, cfg) = fixture()?;
+    let rows = crate::imports::preview(&json!([
+        {"name":"a.md","content":"---\r\ntitle: 计划\r\ntags: [demo]\r\n---\r\n\r\n正文"},
+        {"name":"b.json","content":r#"{"prompts":[{"title":"计划","body":"正文"},{"title":"计划","body":"另一份"}]}"#}
+    ]))?;
+    assert_eq!(
+        rows[0],
+        json!({"title":"计划","body":"正文","tags":["demo"]})
+    );
+    let import = |rows: Value| data::prompts(dir.path(), &cfg, "prompts:import", &json!([rows]));
+    assert_eq!(import(rows.clone())?, json!({"added":2,"skipped":1}));
+    assert_eq!(import(rows)?, json!({"added":0,"skipped":3}));
+    assert!(
+        import(json!([{"title":"rollback","body":"test"},{"title":"bad","body":" "}])).is_err()
+    );
+    assert_eq!(
+        data::prompts(dir.path(), &cfg, "prompts:list", &json!([]))?
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn automatic_backups_rotate_only_after_success() -> Result<()> {
+    let (dir, mut cfg) = fixture()?;
+    let root = dir.path();
+    let daily = |day| {
+        crate::desktop::daily_backup(
+            root,
+            chrono::NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
+        )
+    };
+    let dest = root.join("auto-backups");
+    daily(1)?;
+    fs::write(dest.join("manual.zip"), "keep")?;
+    data::prompts(root, &cfg, "prompts:create", &json!(["demo", "body", []]))?;
+    daily(1)?;
+    let first = dest.join("AIBench-Lite-auto-2026-12-01.zip");
+    assert_eq!(
+        packages::inspect(&first)?["manifest"]["counts"]["prompts"],
+        0
+    );
+    for day in 2..=8 {
+        daily(day)?;
+    }
+    assert!(!first.exists());
+    let last = packages::inspect(&dest.join("AIBench-Lite-auto-2026-12-08.zip"))?;
+    assert_eq!(last["manifest"]["counts"]["prompts"], 1);
+    assert_eq!(last["manifest"]["includeSkills"], false);
+    cfg.archive_path = root.to_path_buf();
+    cfg.save(root)?;
+    assert!(daily(9).is_err());
+    assert_eq!(fs::read_dir(&dest)?.count(), 8);
+    assert_eq!(fs::read_to_string(dest.join("manual.zip"))?, "keep");
+    Ok(())
+}
+
+#[test]
+fn only_new_stable_lite_installers_are_offered() -> Result<()> {
+    let releases = json!([
+        {"draft":false,"prerelease":false,"assets":[{"name":"AIBench-99.0.0-Setup-x64.exe"},{"name":"AIBench-Lite-1.0.0-Setup-x64.exe"}]},
+        {"draft":true,"prerelease":false,"assets":[{"name":"AIBench-Lite-98.0.0-Setup-x64.exe"}]},
+        {"draft":false,"prerelease":true,"assets":[{"name":"AIBench-Lite-97.0.0-Setup-x64.exe"}]}
+    ]);
+    assert_eq!(crate::desktop::newest(&releases)?, None);
+    let mut releases = releases;
+    releases[0]["assets"] = json!([{"name":"AIBench-Lite-9.9.0-Setup-x64.exe"},{"name":"AIBench-Lite-9.10.0-Setup-x64.exe"}]);
+    assert_eq!(
+        crate::desktop::newest(&releases)?.unwrap().to_string(),
+        "9.10.0"
+    );
+    let exe = std::path::Path::new(r"C:\Program Files\AIBench Lite\aibench-lite.exe");
+    assert_eq!(
+        crate::desktop::startup_command(exe, true),
+        r#""C:\Program Files\AIBench Lite\aibench-lite.exe" --silent"#
+    );
+    Ok(())
+}

@@ -4,7 +4,7 @@
 
 ## Windows 快速开始
 
-发布目录里的 `AIBench-Lite-1.1.0-Setup-x64.exe` 是轻量版安装包。首次安装时若缺少 WebView2，安装程序会联网获取运行时。Lite 暂不自动更新。
+发布目录里的 `AIBench-Lite-1.2.0-Setup-x64.exe` 是轻量版安装包。首次安装时若缺少 WebView2，安装程序会联网获取运行时。Lite 可在设置中检查 GitHub 正式版，由你决定何时下载安装。
 
 开发需要 Node.js 22.18+、Rust 和 Windows 编译工具链。只开发 Lite 时，在仓库根目录执行以下命令即可，无需安装 Electron 依赖。
 
@@ -40,6 +40,8 @@ Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导�
 - **长文本对比**：Skill 文件和 Prompt 历史版本支持折叠未改动行，展开后可分页查看全文
 - **收藏和最近使用** 点击星标收藏个人 Prompt。快速复制优先显示收藏，同组内最近复制的排在前面。收藏和上次复制时间随数据库备份，不记录填写的变量。
 - **快速复制** 单击系统托盘图标、点击顶栏的「快速复制」或按 `Ctrl+Shift+Space`（macOS 为 `Cmd+Shift+Space`）打开列表。点击条目或按回车复制，遇到 `{{变量}}` 时可先填写。按 Esc 或点击窗外收起。关闭主窗口后仍可用，右键托盘图标可以重开主窗口或退出。
+- **桌面偏好** Lite 支持登录 Windows 后打开主窗口或静默驻留托盘，可以修改快速复制的全局快捷键。开机自启、每日备份和每天检查更新默认关闭。
+- **批量导入** Lite 支持多选 Markdown 和 JSON 文件，确认预览后导入。标题与正文均相同的记录会跳过，同名不同正文会保留。
 - **备份与恢复**：把 Prompt 数据库、设置与归档导出为单个 zip，可附带已安装 Skill；恢复前自动保存当前数据快照
 - **健康检查**：只读扫描 Framework 路径、Skill 文件、归档记录和数据库，可一键修复安全问题
 - **内置 Framework**：Codex CLI、Cursor、Claude Code、Hermes、OpenClaw；可添加 Custom Framework
@@ -104,4 +106,4 @@ Codex CLI 默认使用 `~/.agents/skills/`。Lite 会在首次识别标准 Codex
 
 ## 后续方向
 
-后续功能与工程改进记录在 [TODO.md](TODO.md)，按投入产出排序，目前包括跨 Framework 同步中心、Skill 体检、Prompt 导入 / Git 同步和备份改进。
+后续功能与工程改进记录在 [TODO.md](TODO.md)，按投入产出排序，目前包括跨 Framework 同步中心、Skill 体检、Prompt 目录与 Git 同步和备份改进。

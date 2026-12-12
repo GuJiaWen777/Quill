@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod data;
+mod desktop;
 mod health;
+mod imports;
 mod packages;
 mod skills;
 #[cfg(test)]
@@ -25,6 +27,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 struct State {
     root: PathBuf,
+    desktop: Mutex<desktop::Preferences>,
     watcher: Mutex<Option<RecommendedWatcher>>,
     staging: packages::Staging,
     data_lock: RwLock<()>,
@@ -100,6 +103,8 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
     let root = &state.root;
     match ch {
         "app:relaunch" => app.restart(),
+        _ if ch.starts_with("desktop:") => return desktop::handle(app, &state, ch, a),
+        "prompts:previewImport" => return imports::preview(&a[0]),
         "quick:show" => {
             quick(app)?;
             return Ok(Value::Null);
@@ -212,14 +217,14 @@ fn main() {
             .identifier
             .push_str(&format!(".profile-{:x}", key));
     }
-    if start_quick {
+    if start_quick || env::args_os().skip(1).any(|arg| arg == "--silent") {
         context.config_mut().app.windows[0].create = false;
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().skip(1).any(|arg| arg == "--quick") {
                 schedule_window(app, quick);
-            } else {
+            } else if !args.iter().skip(1).any(|arg| arg == "--silent") {
                 schedule_window(app, open_main);
             }
         }))
@@ -239,7 +244,10 @@ fn main() {
                 .unwrap_or(app.path().data_dir()?.join("AIBench Lite"));
             let cfg = Config::load(&root)?;
             data::db(&root)?;
+            let desktop = desktop::Preferences::load(&root);
+            let _ = app.global_shortcut().register(desktop.shortcut.as_str());
             app.manage(State {
+                desktop: Mutex::new(desktop),
                 root,
                 watcher: Mutex::new(None),
                 staging: Mutex::new(None),
@@ -280,7 +288,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
-            let _ = app.global_shortcut().register("Control+Shift+Space");
+            desktop::schedule(app.handle().clone());
             if start_quick {
                 schedule_window(app.handle(), quick);
             }

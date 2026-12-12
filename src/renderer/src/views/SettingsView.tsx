@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import type { AppConfig, Framework, ThemeMode } from '@shared/types'
+import type { AppConfig, DesktopStatus, Framework, ThemeMode } from '@shared/types'
+import DesktopSettings from '../components/DesktopSettings'
 import BackupRestoreSection from '../components/BackupRestoreSection'
 import HealthSection from '../components/HealthSection'
 import { showError } from '../lib/errors'
 
 interface Props {
+  desktop?: DesktopStatus
   config: AppConfig
   onSaved: () => Promise<void>
 }
 
-export default function SettingsView({ config, onSaved }: Props): React.ReactElement {
+export default function SettingsView({ desktop, config, onSaved }: Props): React.ReactElement {
   const [draft, setDraft] = useState<AppConfig>(config)
   const [newFwName, setNewFwName] = useState('')
   const [newFwPath, setNewFwPath] = useState('')
@@ -91,6 +93,7 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
     <div className="page-shell">
       <div className="content-scroll">
         <div className="max-w-5xl space-y-4">
+          {desktop && window.aibench.desktop && <DesktopSettings status={desktop} api={window.aibench.desktop} />}
           <section className="card space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

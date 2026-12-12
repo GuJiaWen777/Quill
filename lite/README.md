@@ -4,7 +4,7 @@ Windows x64 桌面版，使用 Tauri 2、Rust、SQLite 和系统 WebView2。安�
 
 ## 使用和迁移
 
-运行 `release/AIBench-Lite-1.1.0-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
+运行 `release/AIBench-Lite-1.2.0-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
 
 Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Lite 不会自动导入旧版数据库。两版共用已有 Skill 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
 
@@ -22,6 +22,25 @@ Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebVie
 4. 回退时从托盘退出 Lite，打开旧版即可继续使用原数据库。两份数据库互相独立，切换前先备份新增内容。
 
 Lite 当前使用本地安装包升级，未接入 Electron 的自动更新服务。安装包未签名。
+
+## 桌面偏好
+
+在「设置 → 桌面偏好」中打开需要的功能。开机自启、每日自动备份和每天检查更新默认关闭。
+
+- 开机自启可选择登录 Windows 后打开主窗口或静默驻留托盘。也可以执行 `aibench-lite.exe --silent`。设置 `AIBENCH_USER_DATA` 的隔离实例不会修改 Windows 启动项。
+- 点击快捷键，按住 Ctrl 或 Alt，再按字母、数字、空格或 F1–F12，可同时按 Shift。Esc 取消。新组合键被占用时保留原设置。
+- 自动备份在开启时、启动时和运行期间每半小时检查一次，每个本地日期最多生成一份。点击「打开目录」可查看 `auto-backups/` 中最近 7 份自动备份。备份包含 Prompt 数据库、应用配置和归档。备份已安装的 Skill 请使用手动备份。桌面偏好保存在本机 `desktop.json`，不随备份恢复。
+- 可手动检查更新或启用每天检查，仅提示 GitHub 正式发布中版本更高的 `AIBench-Lite-<版本>-Setup-x64.exe`，不会自动安装。
+
+## 批量导入 Prompt
+
+在「Prompts → 导入」中多选 UTF-8 编码的 Markdown 或 JSON 文件。每批最多 1000 条、合计 10 MiB。先预览再确认，标题与正文都相同才跳过。整批写入失败时数据库会回滚。
+
+每个 Markdown 文件导入一条，优先读取 YAML 文件头的 `title` 和 `tags`。缺少标题时使用首行一级标题或文件名。JSON 支持单个对象、数组或 `{"prompts": [...]}`。以下示例可保存为 JSON 文件导入。
+
+```json
+[{"title":"会议纪要","body":"请整理以下内容的讨论要点和待办事项。","tags":["工作"]}]
+```
 
 ## 开发
 

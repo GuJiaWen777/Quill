@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppConfig } from '@shared/types'
+import type { AppConfig, DesktopStatus } from '@shared/types'
 import TopNav, { type ViewId } from './components/TopNav'
 import ArchiveView from './views/ArchiveView'
 import SkillsView from './views/SkillsView'
@@ -12,6 +12,20 @@ export default function App(): React.ReactElement {
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [platform, setPlatform] = useState('all')
   const [config, setConfig] = useState<AppConfig | null>(null)
+
+  const [desktop, setDesktop] = useState<DesktopStatus>()
+  useEffect(() => {
+    const api = window.aibench.desktop
+    if (!api) return
+    let revision = 0
+    const refresh = (): void => {
+      const id = ++revision
+      void api.status().then((s) => { if (id === revision) setDesktop(s) })
+    }
+    const stop = api.onChanged(refresh)
+    refresh()
+    return () => { revision++; stop() }
+  }, [])
 
   useTheme()
 
@@ -35,13 +49,13 @@ export default function App(): React.ReactElement {
 
   return (
     <div className="app-shell">
-      <TopNav current={view} onChange={setView} frameworks={config.frameworks}
+      <TopNav desktop={desktop} current={view} onChange={setView} frameworks={config.frameworks}
         platform={platform} onPlatform={setPlatform} counts={counts} />
       <main className="app-main">
         {view === 'skills' && <SkillsView config={config} platform={platform} onCounts={setCounts} />}
         {view === 'archive' && <ArchiveView config={config} />}
         {view === 'prompts' && <PromptsView />}
-        {view === 'settings' && <SettingsView config={config} onSaved={reloadConfig} />}
+        {view === 'settings' && <SettingsView desktop={desktop} config={config} onSaved={reloadConfig} />}
       </main>
     </div>
   )

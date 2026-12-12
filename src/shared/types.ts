@@ -248,7 +248,35 @@ export interface UpdateSkillInput {
   body: string
 }
 
+export type ImportRow = Pick<PromptItem, 'title' | 'body' | 'tags'>
+
+export interface DesktopStatus {
+  startup: 'off' | 'normal' | 'silent' | 'portable' | 'unknown' | 'other'
+  shortcut: string
+  registered: boolean
+  autoBackup: boolean
+  lastBackup: string | null
+  backupError: string | null
+  version: string
+  autoCheck: boolean
+  lastCheck: string | null
+  available: string | null
+  checkError: string | null
+}
+
+export interface DesktopApi {
+  status: () => Promise<DesktopStatus>
+  set: (key: 'startup' | 'shortcut' | 'autoBackup' | 'autoCheck', value: string | boolean) => Promise<void>
+  onChanged: (callback: () => void) => () => void
+  openBackups: () => Promise<void>
+  check: () => Promise<void>
+  releases: () => Promise<void>
+  preview: (files: { name: string; content: string }[]) => Promise<ImportRow[]>
+  importRows: (rows: ImportRow[]) => Promise<{ added: number; skipped: number }>
+}
+
 export interface AibenchApi {
+  desktop?: DesktopApi
   windowControls?: {
     minimize: () => Promise<void>
     toggleMaximize: () => Promise<void>

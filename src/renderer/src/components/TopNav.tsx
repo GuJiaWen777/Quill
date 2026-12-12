@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Framework } from '@shared/types'
+import type { DesktopStatus, Framework } from '@shared/types'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
@@ -7,6 +7,7 @@ const pages = { skills: 'Skills', prompts: 'Prompts', archive: '归档', setting
 export type ViewId = keyof typeof pages
 
 interface Props {
+  desktop?: DesktopStatus
   current: ViewId
   onChange: (view: ViewId) => void
   frameworks: Framework[]
@@ -43,7 +44,7 @@ function WindowButtons(): React.ReactElement | null {
   )
 }
 
-export default function TopNav({ current, onChange, frameworks, platform, onPlatform, counts }: Props): React.ReactElement {
+export default function TopNav({ desktop, current, onChange, frameworks, platform, onPlatform, counts }: Props): React.ReactElement {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
   const toggle = (): void => {
     localStorage.setItem('sidebar', collapsed ? 'open' : 'collapsed')
@@ -91,11 +92,17 @@ export default function TopNav({ current, onChange, frameworks, platform, onPlat
           <h1>{pages[current]}</h1>
           {current === 'skills' && active && <strong>{active.name}</strong>}
         </div>
+        {desktop?.available && (
+          <button className="btn-ghost release-notice" onClick={() => onChange('settings')}>
+            新版本 {desktop.available}
+          </button>
+        )}
         <button type="button" className="quick-launch" data-testid="quick-launch"
           title="选择 Prompt 复制，也可单击系统托盘图标"
           onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
           <PromptIcon name="copy" /> 快速复制
-          <kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} Shift Space</kbd>
+          <kbd>{desktop ? (desktop.registered ? desktop.shortcut.split('+').join(' ') : '快捷键不可用')
+            : navigator.platform.startsWith('Mac') ? '⌘ Shift Space' : 'Ctrl Shift Space'}</kbd>
         </button>
         <WindowButtons />
       </header>

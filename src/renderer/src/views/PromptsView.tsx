@@ -4,6 +4,7 @@ import { normalizePromptTags } from '@shared/prompt-tags'
 import type { PromptCategory, PromptItem } from '@shared/types'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
+import PromptImport from '../components/PromptImport'
 import PlaceholderDialog from '../components/PlaceholderDialog'
 import RevisionHistory from '../components/RevisionHistory'
 import { examples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
@@ -266,6 +267,14 @@ export default function PromptsView(): React.ReactElement {
             <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>示例</button>
           </div>
           <div className="flex items-center gap-2">
+            {window.aibench.desktop && (
+              <PromptImport api={window.aibench.desktop} onImported={() => {
+                setSearch('')
+                setSource('mine')
+                setActiveCategory('')
+                refresh()
+              }} />
+            )}
             {prompts.length > 0 && (
               <button type="button" className="btn-ghost" onClick={() => void exportAll()}>
                 导出全部

@@ -120,7 +120,7 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
     let size = output.persist(path)?.metadata()?.len();
     Ok(json!({"manifest":manifest,"size":size,"path":path}))
 }
-fn inspect(path: &Path) -> Result<Value> {
+pub fn inspect(path: &Path) -> Result<Value> {
     let mut zip = ZipArchive::new(File::open(path)?).context("BACKUP_INVALID")?;
     ensure!(
         zip.len() <= MAX_ENTRIES && zip.index_for_name(DB).is_some(),

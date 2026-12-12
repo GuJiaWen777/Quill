@@ -45,7 +45,7 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   server.close()
   const env = { ...process.env, AIBENCH_USER_DATA:root, WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=' + port }
-  const proc = spawn(exe, [], {env, stdio:'inherit'})
+  const proc = spawn(exe, ['--silent'], {env, stdio:'inherit'})
   let browser
   t.after(async () => {
     await browser?.close().catch(()=>{})
@@ -66,6 +66,11 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
     }
   })
   const endpoint = 'http://127.0.0.1:' + port
+  await delay(1200)
+  assert.equal(proc.exitCode, null)
+  assert.equal(await fetch(endpoint+'/json/version').then(r=>r.ok).catch(()=>false), false)
+  const wake = spawn(exe, [], {env})
+  await once(wake, 'exit', {signal:AbortSignal.timeout(10000)})
   for (let i=0;i<120;i++) {
     if (proc.exitCode!==null) throw Error('Lite exited with code ' + proc.exitCode)
     if (await fetch(endpoint+'/json/version').then(r=>r.ok).catch(()=>false)) break
@@ -169,4 +174,38 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   await page.getByRole('group',{name:'Prompt 来源'}).getByText('收藏').click()
   await page.getByText('来自 Electron',{exact:true}).waitFor()
   assert.equal(await page.locator('.prompt-row').count(), 1)
+
+  await page.getByRole('button',{name:'导入',exact:true}).click()
+  await page.locator('input[type=file]').setInputFiles([
+    {name:'probe.md',mimeType:'text/markdown',buffer:Buffer.from('# 会议纪要\n请整理讨论要点。')},
+    {name:'probe.json',mimeType:'application/json',buffer:Buffer.from('[{"title":"翻译","body":"请翻译为英文。"}]')}
+  ])
+  await page.getByText('会议纪要',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'导入 2 条'}).click()
+  await page.getByText('已导入 2 条，跳过重复 0 条。').waitFor()
+  await page.getByRole('button',{name:'完成',exact:true}).click()
+  await page.getByText('翻译',{exact:true}).waitFor()
+
+  await page.getByTestId('nav-settings').click()
+  const startup = page.getByRole('combobox',{name:'开机自启'})
+  assert.equal(await startup.inputValue(),'portable')
+  assert.ok(await startup.isDisabled())
+  await page.getByRole('button',{name:'录制快捷键'}).click()
+  await page.keyboard.press('Control+Alt+Shift+F9')
+  await page.waitForFunction(async()=>{
+    const s=await window.aibench.desktop.status()
+    return s.registered && s.shortcut==='Ctrl+Alt+Shift+F9'
+  })
+  await assert.rejects(page.evaluate(()=>window.aibench.desktop.set('shortcut','X')))
+  const backup = page.getByRole('checkbox',{name:'每日自动备份'})
+  assert.equal(await backup.isChecked(),false)
+  await backup.click()
+  await page.waitForFunction(async()=>!!(await window.aibench.desktop.status()).lastBackup)
+  await page.getByText(/最近备份 ·/).waitFor()
+  assert.ok(await backup.isChecked())
+  assert.ok(fs.readdirSync(path.join(root,'auto-backups')).some(name=>name.endsWith('.zip')))
+  const prefs = JSON.parse(fs.readFileSync(path.join(root,'desktop.json')))
+  assert.equal(prefs.shortcut, 'Ctrl+Alt+Shift+F9')
+  assert.equal(prefs.autoBackup,true)
+  assert.equal(prefs.autoCheck,false)
 })

@@ -35,7 +35,24 @@ void listen<{ paths: string[] }>('tauri://drag-drop', ({ payload }) => {
 })
 
 const currentWindow = getCurrentWindow()
+function desktopCall<T>(channel: string, ...args: unknown[]): Promise<T> {
+  return call('request', { channel, args })
+}
+
 const api: AibenchApi = {
+  desktop: {
+    status: () => desktopCall('desktop:status'),
+    set: (key, value) => desktopCall('desktop:set', key, value),
+    onChanged: (callback) => {
+      const off = listen('desktop:changed', callback)
+      return () => void off.then((stop) => stop())
+    },
+    openBackups: () => desktopCall('desktop:openBackups'),
+    check: () => desktopCall('desktop:check'),
+    releases: () => desktopCall('desktop:releases'),
+    preview: (files) => desktopCall('prompts:previewImport', files),
+    importRows: (rows) => desktopCall('prompts:import', rows)
+  },
   windowControls: {
     minimize: () => currentWindow.minimize(),
     toggleMaximize: () => currentWindow.toggleMaximize(),
