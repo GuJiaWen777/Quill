@@ -1,6 +1,6 @@
 import type { PromptItem } from '@shared/types'
 
-export type PromptChoice = Pick<PromptItem, 'id' | 'title' | 'body' | 'tags'>
+export type PromptChoice = Pick<PromptItem, 'id' | 'title' | 'body' | 'tags' | 'favorite' | 'lastUsed'>
 
 export const examples: (PromptChoice & { updatedAt?: never })[] = [
   {

@@ -27,6 +27,7 @@ const api: AibenchApi = {
     update: (partial) => invoke('config:update', partial)
   },
   skills: {
+    openFolder: (id, dir) => invoke('skills:openFolder', id, dir),
     list: (frameworkId) => invoke('skills:list', frameworkId),
     get: (frameworkId, dirName) => invoke('skills:get', frameworkId, dirName),
     installFromPath: (sourcePath, frameworkIds, overwrite) =>
@@ -55,6 +56,8 @@ const api: AibenchApi = {
     deletePermanent: (id) => invoke('archive:deletePermanent', id)
   },
   prompts: {
+    favorite: (id, value) => invoke('prompts:favorite', id, value),
+    used: (id) => invoke('prompts:used', id),
     list: (query, tag) => invoke('prompts:list', query, tag),
     create: (title, body, tags) => invoke('prompts:create', title, body, tags),
     update: (id, title, body, tags) => invoke('prompts:update', id, title, body, tags),

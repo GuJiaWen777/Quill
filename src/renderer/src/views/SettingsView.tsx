@@ -51,6 +51,21 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
     setDraft({ ...draft, frameworks })
   }
 
+  const addRoot = async (platform: Framework): Promise<void> => {
+    const path = await window.aibench.shell.pickDirectory()
+    if (!path) return
+    if (draft.frameworks.some((f) => f.path.toLowerCase() === path.toLowerCase())) {
+      alert('这个目录已添加。')
+      return
+    }
+    const label = path.split(/[/\\]/).slice(-2).join('/')
+    const fw: Framework = {
+      id: 'root-' + Date.now(), platformId: platform.id, builtIn: false,
+      name: platform.name + ' · ' + label, path
+    }
+    setDraft({ ...draft, frameworks: [...draft.frameworks, fw] })
+  }
+
   const addFramework = (): void => {
     if (!newFwName.trim() || !newFwPath.trim()) return
     const id = `custom-${Date.now()}`
@@ -68,17 +83,12 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
   const removeFramework = (id: string): void => {
     setDraft({
       ...draft,
-      frameworks: draft.frameworks.filter((f) => f.builtIn || f.id !== id)
+      frameworks: draft.frameworks.filter((f) => f.builtIn || (f.id !== id && f.platformId !== id))
     })
   }
 
   return (
     <div className="page-shell">
-      <header className="command-header">
-        <h2 className="command-title">设置</h2>
-        <p className="command-subtitle">配置本地路径、Agent Framework 与界面外观</p>
-      </header>
-
       <div className="content-scroll">
         <div className="max-w-5xl space-y-4">
           <section className="card space-y-4">
@@ -117,7 +127,7 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
             <div>
               <h3 className="font-semibold text-slate-950 dark:text-white">Framework 路径</h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                管理 Codex、Hermes、OpenClaw 等 Skill 根目录。
+                每个平台可添加多个目录。移除目录只会停止扫描，磁盘文件会保留。
               </p>
             </div>
             {draft.frameworks.map((fw, index) => (
@@ -129,13 +139,16 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
                       <span className="tag ml-2 align-middle">内置</span>
                     )}
                   </span>
+                  {!fw.platformId && (
+                    <button className="btn-ghost ml-auto" onClick={() => void addRoot(fw)}>添加目录</button>
+                  )}
                   {!fw.builtIn && (
                     <button
                       type="button"
                       className="text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-300"
                       onClick={() => removeFramework(fw.id)}
                     >
-                      删除
+                      移除
                     </button>
                   )}
                 </div>

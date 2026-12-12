@@ -33,7 +33,11 @@ export default function QuickSearch(): React.ReactElement {
       setPrompts(null)
       setLoadFailed(false)
       void window.aibench.prompts.list().then(
-        (items) => { if (current === revision) setPrompts(items) },
+        (items) => {
+          if (current !== revision) return
+          setPrompts(items.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) ||
+            (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '')))
+        },
         () => { if (current === revision) setLoadFailed(true) }
       )
       setQuery('')
@@ -87,9 +91,10 @@ export default function QuickSearch(): React.ReactElement {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [fill])
 
-  const copyText = async (text: string): Promise<void> => {
+  const copyText = async (prompt: PromptChoice, text: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text)
+      if (!showingExamples) void window.aibench.prompts.used(prompt.id).catch(console.error)
       setCopyState('copied')
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current)
       hideTimerRef.current = window.setTimeout(() => {
@@ -103,7 +108,7 @@ export default function QuickSearch(): React.ReactElement {
   const activate = (prompt: PromptChoice): void => {
     const placeholders = extractPlaceholders(prompt.body)
     if (placeholders.length === 0) {
-      void copyText(prompt.body)
+      void copyText(prompt, prompt.body)
       return
     }
     setFill({ prompt, placeholders })
@@ -153,7 +158,7 @@ export default function QuickSearch(): React.ReactElement {
                     onKeyDown={(event) => {
                       if (!event.nativeEvent.isComposing && event.key === 'Enter') {
                         event.preventDefault()
-                        void copyText(renderPrompt(fill.prompt.body, values))
+                        void copyText(fill.prompt, renderPrompt(fill.prompt.body, values))
                       }
                     }}
                   />
@@ -167,7 +172,7 @@ export default function QuickSearch(): React.ReactElement {
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => void copyText(renderPrompt(fill.prompt.body, values))}
+                onClick={() => void copyText(fill.prompt, renderPrompt(fill.prompt.body, values))}
               >
                 复制
               </button>
@@ -214,6 +219,7 @@ export default function QuickSearch(): React.ReactElement {
                     onFocus={() => setSelected(index)}
                     onClick={() => activate(prompt)}
                   >
+                    {prompt.favorite && <PromptIcon name="star" className="fav-mark" />}
                     <span className="min-w-0 flex-1">
                       <span className="quick-item-title">{prompt.title}</span>
                       <span className="quick-item-body">{promptPreview(prompt.body)}</span>

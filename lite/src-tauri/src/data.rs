@@ -33,6 +33,8 @@ pub struct Framework {
     pub name: String,
     pub path: PathBuf,
     pub built_in: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform_id: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +43,8 @@ pub struct Config {
     pub archive_path: PathBuf,
     pub export_path: PathBuf,
     pub theme: String,
+    #[serde(default)]
+    pub codex_paths_checked: bool,
 }
 impl Config {
     pub fn fw(&self, id: &str) -> Result<&Framework> {
@@ -53,7 +57,8 @@ impl Config {
         fs::create_dir_all(root)?;
         let file = root.join("config.json");
         if file.exists() {
-            let c: Self = serde_json::from_slice(&fs::read(&file)?)?;
+            let mut c: Self = serde_json::from_slice(&fs::read(&file)?)?;
+            c.discover_codex();
             c.validate()?;
             return Ok(c);
         }
@@ -71,17 +76,53 @@ impl Config {
             name: name.into(),
             path: home.join(dir).join("skills"),
             built_in: true,
+            platform_id: None,
         })
         .collect();
-        let cfg = Self {
+        let mut cfg = Self {
+            codex_paths_checked: false,
             frameworks,
             archive_path: root.join("archive"),
             export_path: root.join("exports/prompts"),
             theme: "system".into(),
         };
+        cfg.discover_codex();
         cfg.save(root)?;
         Ok(cfg)
     }
+    // Only augment the standard layout. An explicitly customized root is authoritative.
+    fn discover_codex(&mut self) {
+        if self.codex_paths_checked {
+            return;
+        }
+        self.codex_paths_checked = true;
+        let Ok(primary) = self.fw("codex") else {
+            return;
+        };
+        if !primary.path.ends_with(".agents/skills") {
+            return;
+        }
+        let Some(home) = primary.path.parent().and_then(Path::parent) else {
+            return;
+        };
+        let path = home.join(".codex/skills");
+        if !path.is_dir()
+            || self
+                .frameworks
+                .iter()
+                .any(|f| f.path == path || f.id == "codex-local")
+        {
+            return;
+        }
+        self.frameworks.push(Framework {
+            id: "codex-local".into(),
+            name: format!("{} · .codex", primary.name),
+            path,
+            built_in: false,
+            platform_id: Some("codex".into()),
+        });
+    }
+
     pub fn validate(&self) -> Result<()> {
         for dir in self
             .frameworks
@@ -96,6 +137,9 @@ impl Config {
         }
         for f in &self.frameworks {
             crate::skills::segment(&f.id)?;
+            if let Some(id) = &f.platform_id {
+                ensure!(self.fw(id)?.platform_id.is_none(), "FRAMEWORK_NOT_FOUND");
+            }
         }
         Ok(())
     }
@@ -116,6 +160,8 @@ pub fn db(root: &Path) -> Result<Connection> {
     if version == 0 {
         db.execute_batch(include_str!("schema.sql"))?;
     }
+    // Additive metadata keeps older exports readable and never changes prompt revisions.
+    db.execute_batch("CREATE TABLE IF NOT EXISTS prompt_usage (prompt_id TEXT PRIMARY KEY, favorite INTEGER NOT NULL DEFAULT 0, last_used TEXT)")?;
     Ok(db)
 }
 
@@ -240,9 +286,14 @@ pub fn prompts(root: &Path, cfg: &Config, channel: &str, a: &Value) -> Result<Va
         "prompts:list" | "prompts:exportAll" => {
             let query = id.trim().to_lowercase();
             let tag = a[1].as_str().unwrap_or("");
-            let mut q=db.prepare("SELECT id,title,body,tags,created_at,updated_at FROM prompts ORDER BY updated_at DESC")?;
+            let mut q=db.prepare("SELECT p.id,title,body,tags,created_at,updated_at,COALESCE(u.favorite,0),u.last_used FROM prompts p LEFT JOIN prompt_usage u ON u.prompt_id=p.id ORDER BY updated_at DESC")?;
             let mut items = vec![];
-            for row in q.query_map([], prompt)? {
+            for row in q.query_map([], |row| {
+                let mut p = prompt(row)?;
+                p["favorite"] = json!(row.get::<_, bool>(6)?);
+                p["lastUsed"] = json!(row.get::<_, Option<String>>(7)?);
+                Ok(p)
+            })? {
                 let p = row?;
                 if channel == "prompts:exportAll" {
                     items.push(json!(export(&cfg.export_path, &p)?));
@@ -266,7 +317,21 @@ pub fn prompts(root: &Path, cfg: &Config, channel: &str, a: &Value) -> Result<Va
         "prompts:exportOne" => json!(export(&cfg.export_path, &get(&db, id)?)?),
         "prompts:create" => save(&db, &Uuid::new_v4().to_string(), a, true)?,
         "prompts:update" => save(&db, id, &json!([a[1], a[2], a[3]]), false)?,
+        "prompts:favorite" => {
+            db.execute(
+                "INSERT INTO prompt_usage(prompt_id, favorite) SELECT id, ? FROM prompts WHERE id=?
+                ON CONFLICT(prompt_id) DO UPDATE SET favorite=excluded.favorite",
+                params![a[1].as_bool().context("参数格式错误")?, id],
+            )?;
+            Value::Null
+        }
+        "prompts:used" => {
+            db.execute("INSERT INTO prompt_usage(prompt_id, last_used) SELECT id, ? FROM prompts WHERE id=?
+                ON CONFLICT(prompt_id) DO UPDATE SET last_used=excluded.last_used", params![now(), id])?;
+            Value::Null
+        }
         "prompts:delete" => {
+            db.execute("DELETE FROM prompt_usage WHERE prompt_id=?", [id])?;
             db.execute("DELETE FROM prompt_revisions WHERE prompt_id=?", [id])?;
             db.execute("DELETE FROM prompts WHERE id=?", [id])?;
             Value::Null

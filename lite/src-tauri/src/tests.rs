@@ -35,6 +35,11 @@ fn revisions_tags_and_snapshot() -> Result<()> {
         call("prompts:renameCategory", json!(["测试", "示例"]))?[0]["promptCount"],
         1
     );
+    call("prompts:favorite", json!([id, true]))?;
+    call("prompts:used", json!([id]))?;
+    let current = call("prompts:list", json!([]))?[0].clone();
+    assert_eq!(current["favorite"], true);
+    assert!(current["lastUsed"].is_string());
     let zip = dir.path().join("backup.zip");
     packages::create(dir.path(), &cfg, &zip, false)?;
     call("prompts:delete", json!([id]))?;
@@ -45,7 +50,7 @@ fn revisions_tags_and_snapshot() -> Result<()> {
             .join("aibench.db")
             .is_file()
     );
-    assert_eq!(call("prompts:list", json!(["分析", "示例"]))?[0]["id"], *id);
+    assert_eq!(call("prompts:list", json!(["分析", "示例"]))?[0], current);
     assert_eq!(
         call("prompts:listRevisions", json!([id]))?
             .as_array()

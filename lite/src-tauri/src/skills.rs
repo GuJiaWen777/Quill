@@ -20,9 +20,20 @@ pub fn segment(s: &str) -> Result<&str> {
     );
     Ok(s)
 }
+// Directory junctions and symlinks can both point outside an installation.
+fn linked(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+    }
+    #[cfg(not(windows))]
+    path.is_symlink()
+}
+
 pub fn child(root: &Path, s: &str) -> Result<PathBuf> {
     let path = root.join(segment(s)?);
-    ensure!(!path.is_symlink(), "INVALID_DIR_NAME");
+    ensure!(!linked(&path), "INVALID_DIR_NAME");
     Ok(path)
 }
 pub fn dirs(root: &Path) -> Result<Vec<PathBuf>> {
@@ -30,7 +41,7 @@ pub fn dirs(root: &Path) -> Result<Vec<PathBuf>> {
     if root.exists() {
         for entry in fs::read_dir(root)? {
             let e = entry?;
-            if e.file_type()?.is_dir() {
+            if e.file_type()?.is_dir() && !linked(&e.path()) {
                 dirs.push(e.path());
             }
         }
@@ -110,7 +121,7 @@ pub fn read(dir: &Path) -> Result<Value> {
     Ok(v)
 }
 fn detail(fw: &Framework, name: &str, full: bool) -> Result<Value> {
-    let dir = child(&fw.path, name)?;
+    let dir = fw.path.join(segment(name)?);
     if !dir.join("SKILL.md").is_file() {
         return Ok(Value::Null);
     }
@@ -121,6 +132,8 @@ fn detail(fw: &Framework, name: &str, full: bool) -> Result<Value> {
     v["frameworkId"] = json!(fw.id);
     v["frameworkName"] = json!(fw.name);
     v["path"] = json!(dir);
+    v["linked"] = json!(linked(&dir));
+    v["realPath"] = json!(dir.canonicalize()?);
     v["dirName"] = json!(name);
     Ok(v)
 }
@@ -267,27 +280,34 @@ fn files(dir: &Path) -> Result<BTreeMap<String, FileInfo>> {
 fn copies(cfg: &Config, name: &str) -> Result<Value> {
     let mut list = vec![];
     for f in &cfg.frameworks {
-        let dir = child(&f.path, name)?;
+        let dir = f.path.join(segment(name)?);
         let file = dir.join("SKILL.md");
         let modified = if file.is_file() {
             Some(DateTime::<Utc>::from(file.metadata()?.modified()?).to_rfc3339())
         } else {
             None
         };
-        list.push(json!({"frameworkId":f.id,"frameworkName":f.name,"path":dir,"exists":modified.is_some(),"modifiedAt":modified,"contentHash":null}));
+        list.push(json!({"frameworkId":f.id,"frameworkName":f.name,"path":dir,"linked":linked(&dir),"exists":modified.is_some(),"modifiedAt":modified,"contentHash":null}));
     }
     if list.iter().filter(|c| c["exists"] == true).count() > 1 {
+        let mut hashes = BTreeMap::<PathBuf, Value>::new();
         for c in &mut list {
             if c["exists"] != true {
                 continue;
             }
+            let source = Path::new(text(&c["path"])?).canonicalize()?;
+            if let Some(hash) = hashes.get(&source) {
+                c["contentHash"] = hash.clone();
+                continue;
+            }
             let mut sum = Sha256::new();
-            for (name, f) in files(Path::new(text(&c["path"])?))? {
+            for (name, f) in files(&source)? {
                 sum.update(name);
                 sum.update([0]);
                 sum.update(f.hash);
             }
             c["contentHash"] = json!(format!("{:x}", sum.finalize()));
+            hashes.insert(source, c["contentHash"].clone());
         }
     }
     Ok(Value::Array(list))
@@ -295,9 +315,9 @@ fn copies(cfg: &Config, name: &str) -> Result<Value> {
 fn diff(name: &str, a: &Framework, b: &Framework) -> Result<Value> {
     let side = |f: &Framework| json!({"frameworkId":f.id,"frameworkName":f.name});
     let scan = |f: &Framework| -> Result<_> {
-        let dir = child(&f.path, name)?;
+        let dir = f.path.join(segment(name)?);
         ensure!(dir.join("SKILL.md").is_file(), "SKILL_NOT_FOUND");
-        files(&dir)
+        files(&dir.canonicalize()?)
     };
     let left = scan(a)?;
     let right = scan(b)?;
@@ -352,12 +372,28 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
         "skills:list" => {
             let f = fw()?;
             let mut items = vec![];
-            for dir in dirs(&f.path)? {
-                if dir.join("SKILL.md").is_file() {
-                    items.push(detail(f, basename(&dir)?, false)?);
+            if f.path.is_dir() {
+                let mut entries = fs::read_dir(&f.path)?.collect::<std::io::Result<Vec<_>>>()?;
+                entries.sort_by_key(|entry| entry.file_name());
+                for entry in entries {
+                    let dir = entry.path();
+                    if dir.join("SKILL.md").is_file() {
+                        let item = detail(f, basename(&dir)?, false)?;
+                        if !item.is_null() {
+                            items.push(item);
+                        }
+                    }
                 }
             }
             Ok(Value::Array(items))
+        }
+        "skills:openFolder" => {
+            let dir = fw()?.path.join(segment(name()?)?);
+            ensure!(dir.join("SKILL.md").is_file(), "SKILL_NOT_FOUND");
+            std::process::Command::new("explorer.exe")
+                .arg(&dir)
+                .spawn()?;
+            Ok(Value::Null)
         }
         "skills:get" => detail(fw()?, name()?, true),
         "skills:create" | "skills:update" => {
@@ -399,7 +435,7 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
         "skills:copies" => copies(cfg, id()?),
         "skills:diff" => diff(id()?, cfg.fw(name()?)?, cfg.fw(text(&a[2])?)?),
         "skills:preview" => {
-            let dir = child(&fw()?.path, name()?)?.canonicalize()?;
+            let dir = fw()?.path.join(segment(name()?)?).canonicalize()?;
             let path = dir.join(text(&a[2])?).canonicalize()?;
             ensure!(
                 dir.join("SKILL.md").is_file() && path.starts_with(&dir) && path.is_file(),

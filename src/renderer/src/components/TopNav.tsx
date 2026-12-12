@@ -1,81 +1,104 @@
+import { useEffect, useState } from 'react'
+import type { Framework } from '@shared/types'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
-export type ViewId = 'skills' | 'prompts' | 'settings'
-
-const tabs: { id: ViewId; label: string }[] = [
-  { id: 'skills', label: 'Skills' },
-  { id: 'prompts', label: 'Prompts' }
-]
+const pages = { skills: 'Skills', prompts: 'Prompts', archive: '归档', settings: '设置' }
+export type ViewId = keyof typeof pages
 
 interface Props {
   current: ViewId
   onChange: (view: ViewId) => void
+  frameworks: Framework[]
+  platform: string
+  counts: Record<string, number>
+  onPlatform: (id: string) => void
 }
 
-export default function TopNav({ current, onChange }: Props): React.ReactElement {
+function WindowButtons(): React.ReactElement | null {
+  const controls = window.aibench.windowControls
+  const [maximized, setMaximized] = useState(false)
+  useEffect(() => {
+    if (!controls) return
+    const update = (): void => { void controls.isMaximized().then(setMaximized) }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [controls])
+  if (!controls) return null
+  const buttons = [
+    ['minimize', '最小化', controls.minimize],
+    [maximized ? 'restore' : 'maximize', maximized ? '还原' : '最大化', controls.toggleMaximize],
+    ['close', '关闭到托盘', controls.close]
+  ] as const
   return (
-    <header className="top-nav">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden>
-          A
-        </span>
-        <span className="brand-name">AIBench</span>
-      </div>
+    <div className="caption-controls">
+      {buttons.map(([icon, label, action]) => (
+        <button key={icon} type="button" title={label} aria-label={label}
+          onClick={() => void action().catch((err) => showError(err))}>
+          <PromptIcon name={icon} />
+        </button>
+      ))}
+    </div>
+  )
+}
 
-      <nav className="nav-tabs" aria-label="主导航">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            data-testid={`nav-${tab.id}`}
-            aria-current={current === tab.id ? 'page' : undefined}
-            className={
-              current === tab.id ? 'segmented-item segmented-active' : 'segmented-item'
-            }
-            onClick={() => onChange(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-
-      <div className="nav-actions">
-        <button
-          type="button"
-          className="btn-secondary quick-launch"
-          data-testid="quick-launch"
+export default function TopNav({ current, onChange, frameworks, platform, onPlatform, counts }: Props): React.ReactElement {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
+  const toggle = (): void => {
+    localStorage.setItem('sidebar', collapsed ? 'open' : 'collapsed')
+    setCollapsed(!collapsed)
+  }
+  const navigate = (page: ViewId): React.ReactElement => (
+    <button type="button" key={page} title={pages[page]} aria-label={pages[page]}
+      data-testid={'nav-' + page} aria-current={current === page ? 'page' : undefined}
+      onClick={() => onChange(page)}>
+      <PromptIcon name={page === 'prompts' ? 'prompt' : page} />
+      <span>{pages[page]}</span>
+    </button>
+  )
+  const platforms = frameworks.filter((f) => !f.platformId)
+  const active = platforms.find((f) => f.id === platform)
+  return (
+    <>
+      <aside className="sidebar" data-collapsed={collapsed}>
+        <div className="brand" data-tauri-drag-region="">
+          <button className="icon-btn" onClick={toggle} aria-expanded={!collapsed}
+            title={collapsed ? '展开侧栏' : '收起侧栏'}><PromptIcon name="sidebar" /></button>
+          <strong>AIBench</strong>
+        </div>
+        <nav className="nav-tabs" aria-label="资源库">
+          {navigate('skills')}
+          {navigate('prompts')}
+          {navigate('archive')}
+        </nav>
+        {current === 'skills' && !collapsed && (
+          <div className="platforms">
+            <h2>平台</h2>
+            {[{ id: 'all', name: '全部平台' }, ...platforms].map((fw) => (
+              <button key={fw.id} aria-pressed={platform === fw.id} onClick={() => onPlatform(fw.id)}>
+                <span className="truncate">{fw.name}</span>
+                <span className="platform-count">{counts[fw.id]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="sidebar-end">{navigate('settings')}</div>
+      </aside>
+      <header className="top-nav" data-tauri-drag-region="">
+        <div className="crumbs">
+          {current !== 'settings' && <span>资源库</span>}
+          <h1>{pages[current]}</h1>
+          {current === 'skills' && active && <strong>{active.name}</strong>}
+        </div>
+        <button type="button" className="quick-launch" data-testid="quick-launch"
           title="选择 Prompt 复制，也可单击系统托盘图标"
-          onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}
-        >
-          <PromptIcon name="copy" />
-          快速复制
+          onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
+          <PromptIcon name="copy" /> 快速复制
           <kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} Shift Space</kbd>
         </button>
-        <button
-          type="button"
-          data-testid="nav-settings"
-          title="设置"
-          aria-label="设置"
-          aria-current={current === 'settings' ? 'page' : undefined}
-          className={current === 'settings' ? 'icon-btn icon-btn-active' : 'icon-btn'}
-          onClick={() => onChange('settings')}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-[18px] w-[18px]"
-            aria-hidden
-          >
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
-      </div>
-    </header>
+        <WindowButtons />
+      </header>
+    </>
   )
 }

@@ -4,7 +4,7 @@
 
 ## Windows 快速开始
 
-发布目录里的 `AIBench-Lite-1.0.1-Setup-x64.exe` 是轻量版安装包。首次安装时若缺少 WebView2，安装程序会联网获取运行时。Lite 暂不自动更新。
+发布目录里的 `AIBench-Lite-1.1.0-Setup-x64.exe` 是轻量版安装包。首次安装时若缺少 WebView2，安装程序会联网获取运行时。Lite 暂不自动更新。
 
 开发需要 Node.js 22.18+、Rust 和 Windows 编译工具链。只开发 Lite 时，在仓库根目录执行以下命令即可，无需安装 Electron 依赖。
 
@@ -16,13 +16,13 @@ npm run test:lite    # Rust 数据库、归档和备份测试
 npm run test:lite:e2e  # 构建后用隔离数据驱动 WebView2
 ```
 
-Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导出备份，在 Lite 的设置中选择「从备份恢复」。两版默认扫描相同的 Framework 目录，原机迁移通常无需再次写入已安装 Skill。详见[迁移和回退](lite/README.md)。
+Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导出备份，在 Lite 的设置中选择「从备份恢复」。两版共用已有的 Skill 目录，原机迁移通常无需再次写入已安装 Skill。详见[迁移和回退](lite/README.md)。
 
 ## 界面预览
 
 ![Skills 管理界面](docs/screenshots/skills.png)
 
-![Prompts 示例列表](docs/screenshots/prompts.png)
+![Prompts 收藏与个人列表](docs/screenshots/prompts.png)
 
 ![从 GitHub 安装 Skill](docs/screenshots/github-install.png)
 
@@ -32,11 +32,13 @@ Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导�
 
 ## 功能
 
-- **Skills**：按 Agent Framework 筛选浏览；安装文件夹 / zip；新建与编辑；归档与恢复；外部修改 `SKILL.md` 后自动刷新列表
+- **Skills** 按目录名分组，侧栏按平台筛选并显示去重数量。展开一行可查看路径、打开目录、编辑或比较。安装菜单支持 GitHub、ZIP 和文件夹，也可以直接拖入文件。
+- **多目录与链接** Lite 在设置中支持给每个平台添加目录。目录链接显示实际路径，链接入口只读，备份时仅打包普通目录。多个路径指向同一目录时显示「同一来源」。
 - **副本对比与同步**：后台比较各 Framework 下同名 Skill 的文件内容，默认只列出差异。选中文本文件后加载预览，二进制文件和超过 2 MiB 的文件仍参与比较。同步使用磁盘上已保存的内容
 - **GitHub 安装**：粘贴仓库或 `/tree/` 子目录链接，预览 `SKILL.md`、文件列表和脚本后再安装到指定 Framework；不执行下载内容
 - **Prompts** 支持按标题、正文和分类搜索。点击标题编辑，点击行末的「复制」直接取用。空库会先展示六个示例，选择「使用模板」并保存后才写入个人库。支持分类、Markdown 导出和历史版本对比与恢复，每条保留 50 个版本。
 - **长文本对比**：Skill 文件和 Prompt 历史版本支持折叠未改动行，展开后可分页查看全文
+- **收藏和最近使用** 点击星标收藏个人 Prompt。快速复制优先显示收藏，同组内最近复制的排在前面。收藏和上次复制时间随数据库备份，不记录填写的变量。
 - **快速复制** 单击系统托盘图标、点击顶栏的「快速复制」或按 `Ctrl+Shift+Space`（macOS 为 `Cmd+Shift+Space`）打开列表。点击条目或按回车复制，遇到 `{{变量}}` 时可先填写。按 Esc 或点击窗外收起。关闭主窗口后仍可用，右键托盘图标可以重开主窗口或退出。
 - **备份与恢复**：把 Prompt 数据库、设置与归档导出为单个 zip，可附带已安装 Skill；恢复前自动保存当前数据快照
 - **健康检查**：只读扫描 Framework 路径、Skill 文件、归档记录和数据库，可一键修复安全问题
@@ -98,8 +100,8 @@ Windows 产物输出到 `release/`，包括安装包、便携版和 zip 包。
 
 数据目录默认：`%APPDATA%/AIBench/`
 
-Codex CLI 默认 Skill 目录：`~/.agents/skills/`
+Codex CLI 默认使用 `~/.agents/skills/`。Lite 会在首次识别标准 Codex 布局时补充已有的 `~/.codex/skills/`。
 
 ## 后续方向
 
-后续功能与工程改进记录在 [TODO.md](TODO.md)，按投入产出排序，目前包括跨 Framework 同步中心、Skill 体检、Prompt 导入 / Git 同步和使用数据。
+后续功能与工程改进记录在 [TODO.md](TODO.md)，按投入产出排序，目前包括跨 Framework 同步中心、Skill 体检、Prompt 导入 / Git 同步和备份改进。

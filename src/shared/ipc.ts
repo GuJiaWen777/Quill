@@ -38,6 +38,7 @@ export interface IpcContract {
   'config:update': { args: [partial: Partial<AppConfig>]; result: AppConfig }
 
   'skills:list': { args: [frameworkId: string]; result: SkillItem[] }
+  'skills:openFolder': { args: [frameworkId: string, dirName: string]; result: void }
   'skills:get': { args: [frameworkId: string, dirName: string]; result: SkillDetail | null }
   'skills:installFromPath': {
     args: [sourcePath: string, frameworkIds: string[], overwrite?: boolean]
@@ -74,6 +75,8 @@ export interface IpcContract {
   }
   'archive:deletePermanent': { args: [id: string]; result: void }
 
+  'prompts:favorite': { args: [id: string, value: boolean]; result: void }
+  'prompts:used': { args: [id: string]; result: void }
   'prompts:list': { args: [query?: string, tag?: string]; result: PromptItem[] }
   'prompts:create': { args: [title: string, body: string, tags: string[]]; result: PromptItem }
   'prompts:update': {

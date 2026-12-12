@@ -1,9 +1,9 @@
 {
   "$schema":"../node_modules/@tauri-apps/cli/config.schema.json",
   "productName":"AIBench Lite",
-  "version":"1.0.1",
+  "version":"1.1.0",
   "identifier":"com.jiawen.aibench.lite",
   "build":{"frontendDist":"../dist","beforeBuildCommand":"npm run web","beforeDevCommand":"npm run web"},
-  "app":{"windows":[{"label":"main","title":"AIBench Lite","width":1200,"height":800,"minWidth":900,"minHeight":600}],"security":{"csp":"default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost"}},
+  "app":{"windows":[{"label":"main","title":"AIBench Lite","decorations":false,"shadow":false,"width":1200,"height":800,"minWidth":900,"minHeight":600}],"security":{"csp":"default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost"}},
   "bundle":{"active":true,"targets":["nsis"],"icon":["icons/icon.ico"],"windows":{"webviewInstallMode":{"type":"downloadBootstrapper","silent":true},"nsis":{"languages":["SimpChinese","English"],"displayLanguageSelector":false}}}
 }

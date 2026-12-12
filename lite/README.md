@@ -4,9 +4,17 @@ Windows x64 桌面版，使用 Tauri 2、Rust、SQLite 和系统 WebView2。安�
 
 ## 使用和迁移
 
-运行 `release/AIBench-Lite-1.0.1-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
+运行 `release/AIBench-Lite-1.1.0-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
 
-Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Lite 不会自动导入旧版数据库。两版使用相同的默认 Framework 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
+Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Lite 不会自动导入旧版数据库。两版共用已有 Skill 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
+
+主窗口的标题栏支持拖动、双击最大化和还原。左上角按钮可收起侧栏。Skills 按目录名分组，展开后可选择具体副本。选择「只看差异」可检查内容不同的副本。「同步到全部差异副本」只更新已存在、内容不同且可写的目标。
+
+在「设置 → Framework 路径」为平台添加目录后保存即可。默认 Codex 布局会额外识别已有的 `~/.codex/skills`。链接入口只读，归档和备份不跟随链接。若实际来源不在其他已配置的目录里，需要单独备份来源文件。
+
+在个人 Prompt 左侧点击星标即可收藏。快捷面板优先显示收藏，再按上次复制时间排序。只有成功复制才会记入最近使用。
+
+### 从 Electron 迁移
 
 1. 在 Electron 版的「设置 → 备份与恢复」中导出备份，然后从托盘退出旧版，释放全局快捷键。
 2. 在 Lite 的「设置 → 备份与恢复」中选择旧版 zip，核对 Prompt、分类、历史版本和归档数量。原机迁移可取消「恢复已安装 Skill」。

@@ -11,17 +11,38 @@ import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import GithubInstallDialog from '../components/GithubInstallDialog'
 import SkillDiffView from '../components/SkillDiffView'
-import { ChevronRightIcon, SearchIcon } from '../components/icons'
-import ArchiveView from './ArchiveView'
+import { ChevronRightIcon, PromptIcon, SearchIcon } from '../components/icons'
+import SkillLibrary from '../components/SkillLibrary'
 import { showError } from '../lib/errors'
 
 interface Props {
   config: AppConfig
+  platform: string
+  onCounts: (counts: Record<string, number>) => void
 }
 
-export default function SkillsView({ config }: Props): React.ReactElement {
-  const [activeTab, setActiveTab] = useState<'skills' | 'archive'>('skills')
-  const [frameworkId, setFrameworkId] = useState<string>('all')
+export default function SkillsView({ config, platform, onCounts }: Props): React.ReactElement {
+  const roots = config.frameworks.filter((fw) => (fw.platformId ?? fw.id) === platform)
+  const frameworkId = roots.length === 1 ? roots[0].id : 'all'
+  const [target, setTarget] = useState('')
+  const [differences, setDifferences] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
+  const installRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!installOpen) return
+    const dismiss = (event: PointerEvent): void => {
+      if (!installRef.current?.contains(event.target as Node)) setInstallOpen(false)
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setInstallOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [installOpen])
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -33,7 +54,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   const [diff, setDiff] = useState<SkillDiff | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [githubOpen, setGithubOpen] = useState(false)
-  const [frameworkPrompt, setFrameworkPrompt] = useState<'create' | 'zip' | 'folder' | null>(null)
+  const [frameworkPrompt, setFrameworkPrompt] = useState<'create' | 'zip' | 'folder' | 'drop' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<SkillItem | null>(null)
   const [dragOver, setDragOver] = useState(false)
 
@@ -42,18 +63,30 @@ export default function SkillsView({ config }: Props): React.ReactElement {
     const id = ++listRequest.current
     if (!background) setLoading(true)
     try {
-      const ids = frameworkId === 'all' ? config.frameworks.map((fw) => fw.id) : [frameworkId]
+      const ids = config.frameworks.map((fw) => fw.id)
       const lists = await Promise.all(ids.map((id) => window.aibench.skills.list(id)))
-      if (id === listRequest.current) setSkills(lists.flat())
+      if (id !== listRequest.current) return
+      const all = lists.flat()
+      const names = new Map<string, Set<string>>()
+      config.frameworks.forEach((fw, index) => {
+        const key = fw.platformId ?? fw.id
+        const set = names.get(key) ?? new Set<string>()
+        for (const item of lists[index]) set.add(item.dirName)
+        names.set(key, set)
+      })
+      names.set('all', new Set(all.map((s) => s.dirName)))
+      onCounts(Object.fromEntries([...names].map(([key, set]) => [key, set.size])))
+      setSkills(all)
     } catch (error) {
       if (id === listRequest.current) showError(error, '读取 Skill 列表失败')
     } finally {
       if (id === listRequest.current) setLoading(false)
     }
-  }, [config.frameworks, frameworkId])
+  }, [config.frameworks, onCounts])
 
   useEffect(() => {
     void load()
+    return () => { listRequest.current++ }
   }, [load])
 
   useEffect(() => {
@@ -62,15 +95,13 @@ export default function SkillsView({ config }: Props): React.ReactElement {
     })
   }, [load])
 
-  const q = search.trim().toLowerCase()
-  const filtered = skills.filter((s) => {
-    if (!q) return true
-    return (
-      s.dirName.toLowerCase().includes(q) ||
-      s.meta.name.toLowerCase().includes(q) ||
-      s.meta.description.toLowerCase().includes(q)
-    )
-  })
+  const compare = async (a: SkillItem, b: SkillItem): Promise<void> => {
+    try {
+      setDiff(await window.aibench.skills.diff(a.dirName, a.frameworkId, b.frameworkId))
+    } catch (err) {
+      showError(err, '读取差异失败')
+    }
+  }
 
   const closeSkill = (): void => {
     requestId.current += 1
@@ -203,6 +234,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   }
 
   const runFrameworkAction = (action: 'create' | 'zip' | 'folder', targetId: string): void => {
+    setTarget(targetId)
     if (action === 'create') setCreateOpen(true)
     else if (action === 'zip') void handlePickZip(targetId)
     else void handlePickFolder(targetId)
@@ -224,29 +256,34 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   const chooseFramework = (targetId: string): void => {
     const action = frameworkPrompt
     setFrameworkPrompt(null)
-    setFrameworkId(targetId)
-    if (action) runFrameworkAction(action, targetId)
+    if (action === 'drop') void installDropped(targetId)
+    else if (action) runFrameworkAction(action, targetId)
   }
 
-  const onDrop = async (e: React.DragEvent): Promise<void> => {
-    e.preventDefault()
-    setDragOver(false)
-    const file = e.dataTransfer.files[0]
+  const droppedFile = useRef<{ path: string; zip: boolean } | null>(null)
+  const installDropped = async (targetId: string): Promise<void> => {
+    const file = droppedFile.current
+    droppedFile.current = null
     if (!file) return
-    if (frameworkId === 'all') return
     try {
-      const filePath = window.aibench.shell.getFilePath(file)
-      if (file.name.endsWith('.zip')) {
-        const result = await window.aibench.skills.installFromZip(filePath, [frameworkId])
-        if (result.conflicts.length > 0 && confirmConflicts(result.conflicts)) {
-          await window.aibench.skills.installFromZip(filePath, [frameworkId], true)
-        }
-      } else {
-        await installToCurrent(filePath)
+      if (!file.zip) return await installToCurrent(file.path, false, targetId)
+      const result = await window.aibench.skills.installFromZip(file.path, [targetId])
+      if (result.conflicts.length && confirmConflicts(result.conflicts)) {
+        await window.aibench.skills.installFromZip(file.path, [targetId], true)
       }
-    } catch (error) {
-      showError(error, '安装 Skill 失败')
+    } catch (err) {
+      showError(err, '安装 Skill 失败')
     }
+  }
+
+  const onDrop = (event: React.DragEvent): void => {
+    event.preventDefault()
+    setDragOver(false)
+    const file = event.dataTransfer.files[0]
+    if (!file) return
+    droppedFile.current = { path: window.aibench.shell.getFilePath(file), zip: file.name.toLowerCase().endsWith('.zip') }
+    if (frameworkId === 'all') setFrameworkPrompt('drop')
+    else void installDropped(frameworkId)
   }
 
   const saveSkill = async (): Promise<void> => {
@@ -279,165 +316,59 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   const otherCopies = copies.filter((copy) => copy !== source)
   const isSame = (copy: SkillCopy): boolean =>
     copy.contentHash != null && copy.contentHash === source?.contentHash
-  const differingCopies = otherCopies.filter((copy) => !isSame(copy))
+  const differingCopies = otherCopies.filter((copy) => copy.exists && !copy.linked && !isSame(copy))
 
   return (
     <div
       className={`page-shell ${dragOver ? 'ring-2 ring-inset ring-accent-400' : ''}`}
       onDragOver={(e) => {
-        if (activeTab !== 'skills') return
         e.preventDefault()
         setDragOver(true)
       }}
       onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        if (activeTab === 'skills') void onDrop(e)
-      }}
+      onDrop={onDrop}
     >
-      <header className="command-header">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="command-title">Skills</h2>
-            <p className="command-subtitle">管理本地 Agent Skill 与归档</p>
-          </div>
-          <div className="segmented">
-            <button
-              type="button"
-              className={activeTab === 'skills' ? 'segmented-item segmented-active' : 'segmented-item'}
-              onClick={() => setActiveTab('skills')}
-            >
-              Skills
-            </button>
-            <button
-              type="button"
-              className={activeTab === 'archive' ? 'segmented-item segmented-active' : 'segmented-item'}
-              onClick={() => setActiveTab('archive')}
-            >
-              归档
-            </button>
-          </div>
+      <header className="command-header skill-tools">
+        <div className="search-field">
+          <SearchIcon />
+          <input type="search" className="input" aria-label="搜索 Skill" placeholder="搜索名称、描述或平台"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-
-        {activeTab === 'skills' && (
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <div className="search-field w-full max-w-[260px]">
-              <SearchIcon className="h-[15px] w-[15px]" />
-              <input
-                className="input"
-                placeholder="搜索 Skill…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+        <button type="button" className="btn-secondary" aria-pressed={differences}
+          onClick={() => setDifferences(!differences)}>只看差异</button>
+        <button type="button" className="icon-btn ml-auto" title="刷新" onClick={() => void load()}>
+          <PromptIcon name="refresh" />
+        </button>
+        <div ref={installRef} className="relative">
+          <button className="btn-secondary" aria-expanded={installOpen} onClick={() => setInstallOpen(!installOpen)}>
+            安装 <PromptIcon name="down" />
+          </button>
+          {installOpen && (
+            <div className="install-options" onClick={() => setInstallOpen(false)}>
+              <button onClick={() => setGithubOpen(true)}>从 GitHub 安装</button>
+              <button onClick={() => requestFrameworkAction('zip')}>从 ZIP 安装</button>
+              <button onClick={() => requestFrameworkAction('folder')}>从文件夹安装</button>
             </div>
-
-            <div className="flex flex-wrap items-center gap-0.5">
-              <button
-                type="button"
-                className={frameworkId === 'all' ? 'filter-pill filter-pill-active' : 'filter-pill'}
-                onClick={() => setFrameworkId('all')}
-              >
-                全部
-              </button>
-              {config.frameworks.map((framework) => (
-                <button
-                  key={framework.id}
-                  type="button"
-                  className={
-                    frameworkId === framework.id ? 'filter-pill filter-pill-active' : 'filter-pill'
-                  }
-                  onClick={() => setFrameworkId(framework.id)}
-                >
-                  {framework.name}
-                </button>
-              ))}
-            </div>
-
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <button type="button" className="btn-ghost" onClick={() => void load()}>
-                刷新
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setGithubOpen(true)}
-              >
-                GitHub 安装
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => requestFrameworkAction('zip')}
-              >
-                安装 Zip
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => requestFrameworkAction('folder')}
-              >
-                安装文件夹
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => requestFrameworkAction('create')}
-              >
-                新建 Skill
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
+        <button type="button" className="btn-primary" onClick={() => requestFrameworkAction('create')}>
+          <PromptIcon name="plus" />新建 Skill
+        </button>
       </header>
-
       <div className="content-scroll">
-        {activeTab === 'archive' ? (
-          <ArchiveView config={config} embedded />
-        ) : loading ? (
-          <p className="text-sm text-slate-500">加载中…</p>
-        ) : filtered.length === 0 ? (
-          <div className="empty-state">
-            <p className="empty-state-title">暂无 Skill</p>
-            <p className="text-[13px]">
-              {frameworkId === 'all' ? '所有平台暂无 Skill' : '拖拽文件夹或 zip 到此处安装'}
-            </p>
-          </div>
-        ) : (
-          <div className="list-card">
-            {filtered.map((skill) => (
-              <button
-                key={`${skill.frameworkId}:${skill.dirName}`}
-                type="button"
-                className="row-item"
-                onClick={() => void openSkill(skill)}
-              >
-                <span className="row-icon" aria-hidden>
-                  {(skill.meta.name || skill.dirName).slice(0, 1)}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="row-title">{skill.meta.name || skill.dirName}</span>
-                  <span className="row-desc">{skill.meta.description || '无描述'}</span>
-                  {skill.parseError && (
-                    <span className="mt-1 block text-[11.5px] font-medium text-rose-600 dark:text-rose-400">
-                      SKILL.md 解析失败，打开后可修复
-                    </span>
-                  )}
-                </span>
-                <span className="row-meta">
-                  {skill.frameworkName}
-                  <ChevronRightIcon />
-                </span>
-              </button>
-            ))}
-          </div>
+        {loading ? <p role="status">正在读取 Skill…</p> : (
+          <SkillLibrary skills={skills} roots={roots.map((fw) => fw.id)} search={search} differences={differences}
+            reset={() => { setSearch(''); setDifferences(false) }}
+            edit={(item) => void openSkill(item)} compare={(a, b) => void compare(a, b)} />
         )}
       </div>
 
       {editSkill && (
         <Modal
           open
-          title={`编辑 Skill — ${editSkill.dirName}`}
+          title={`${editSkill.linked ? '查看链接' : '编辑 Skill'} — ${editSkill.dirName} · ${editSkill.frameworkName}`}
           onClose={closeSkill}
-          footer={
+          footer={!editSkill.linked && (
             <>
               <button
                 type="button"
@@ -453,7 +384,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                 保存
               </button>
             </>
-          }
+          )}
         >
           <div className="space-y-3">
             {editSkill.parseError && (
@@ -467,6 +398,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
               name
               <input
                 className="input mt-1"
+                readOnly={editSkill.linked}
                 value={editSkill.meta.name}
                 onChange={(e) =>
                   setEditSkill({
@@ -480,6 +412,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
               description
               <input
                 className="input mt-1"
+                readOnly={editSkill.linked}
                 value={editSkill.meta.description}
                 onChange={(e) =>
                   setEditSkill({
@@ -493,6 +426,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
               正文
               <textarea
                 className="textarea mt-1 min-h-[280px]"
+                readOnly={editSkill.linked}
                 value={editSkill.body}
                 onChange={(e) => setEditSkill({ ...editSkill, body: e.target.value })}
               />
@@ -508,7 +442,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                     对比和同步使用磁盘上已保存的内容
                   </div>
                 </div>
-                {!comparing && source?.exists && differingCopies.length > 0 && (
+                {!editSkill.linked && !comparing && source?.exists && differingCopies.length > 0 && (
                   <button
                     type="button"
                     className="btn-secondary"
@@ -558,7 +492,8 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                           </div>
                         </div>
                         <div className="flex shrink-0 gap-2">
-                          {!copy.exists ? (
+                          {copy.linked && <span className="tag">链接 · 只读</span>}
+                          {!copy.exists && !copy.linked && !editSkill.linked ? (
                             <button
                               type="button"
                               className="btn-secondary"
@@ -566,7 +501,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                             >
                               复制到此
                             </button>
-                          ) : !same ? (
+                          ) : copy.exists && !same ? (
                             <>
                               <button
                                 type="button"
@@ -578,6 +513,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                               <button
                                 type="button"
                                 className="btn-secondary"
+                                disabled={editSkill.linked || copy.linked}
                                 onClick={() => void syncTo(copy)}
                               >
                                 用当前版本覆盖
@@ -615,7 +551,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
             安装和新建 Skill 需要写入一个具体的 Framework 目录。
           </p>
           <div className="list-card">
-            {config.frameworks.map((framework) => (
+            {(roots.length ? roots : config.frameworks).map((framework) => (
               <button
                 key={framework.id}
                 type="button"
@@ -641,7 +577,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
 
       {createOpen && (
         <CreateSkillModal
-          frameworkId={frameworkId === 'all' ? config.frameworks[0]?.id ?? '' : frameworkId}
+          frameworkId={target}
           onClose={() => setCreateOpen(false)}
           onCreated={() => setCreateOpen(false)}
         />

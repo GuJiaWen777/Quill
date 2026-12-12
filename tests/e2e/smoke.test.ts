@@ -26,7 +26,7 @@ after(async () => {
 test('启动后进入 Skills 视图，并列出各 Framework 的 Skill', { timeout: 60_000 }, async () => {
   const { page } = launched
 
-  assert.equal(await page.locator('.nav-tabs button').count(), 2)
+  assert.equal(await page.locator('.nav-tabs button').count(), 3)
   assert.equal(
     await page.locator('[data-testid="nav-skills"]').getAttribute('aria-current'),
     'page'
@@ -34,13 +34,11 @@ test('启动后进入 Skills 视图，并列出各 Framework 的 Skill', { timeo
 
   await page.waitForSelector('.list-card .row-item')
   const rows = page.locator('.list-card .row-item')
-  assert.equal(await rows.count(), 2)
+  assert.equal(await rows.count(), 1)
   assert.equal(await rows.first().locator('.row-title').textContent(), 'code-review')
 
-  const frameworkNames = await page
-    .locator('.list-card .row-item .row-meta')
-    .allTextContents()
-  assert.deepEqual(frameworkNames.map((name) => name.trim()).sort(), ['Claude Code', 'Cursor'])
+  assert.equal(await rows.locator('.row-meta').textContent(), 'Cursor · Claude Code')
+  await rows.getByText('有差异', { exact: true }).waitFor()
 })
 
 test('隐藏目录下的 Skill 在外部新增、修改和移除后自动刷新', async () => {
@@ -74,6 +72,7 @@ test('后台比较副本，按需预览长文件并同步', async () => {
   fs.writeFileSync(claude, lines.join('\n'))
 
   await page.locator('.row-item', { hasText: 'Cursor' }).click()
+  await page.locator('.skill-location', { has: page.getByText('Cursor', { exact: true }) }).getByText('编辑').click()
   await page.getByRole('button', { name: '查看差异' }).click()
   const dialog = page.getByRole('dialog', { name: /差异 —/ })
   await dialog.getByText('Cursor copy', { exact: false }).last().waitFor()

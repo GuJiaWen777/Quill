@@ -106,77 +106,66 @@ select:focus-visible {
 /* ---------------------------------------------------------------- shell */
 
 .app-shell {
-  display: flex;
+  display: grid;
   height: 100vh;
-  flex-direction: column;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
   overflow: hidden;
   background: var(--bg);
 }
 
-.app-main {
+.app-main { min-height: 0; padding: 10px 22px 0 12px; }
+.sidebar { display: flex; flex-direction: column; grid-row: span 2; width: 198px; padding: 0 12px 12px; }
+.sidebar[data-collapsed=true] { width: 62px; }
+.sidebar[data-collapsed=true] :is(span, strong) { display: none; }
+.brand, .top-nav, .crumbs, .caption-controls, .quick-launch { display: flex; align-items: center; }
+.brand, .top-nav { user-select: none; height: 48px; }
+.brand { gap: 8px; padding-left: 2px; margin-bottom: 10px; }
+.brand strong { font-size: 15px; letter-spacing: -.025em; pointer-events: none; }
+.top-nav { padding-left: 14px; gap: 14px; }
+.crumbs { pointer-events: none; gap: 10px; min-width: 0; white-space: nowrap; }
+.crumbs > * { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.crumbs span { color: var(--text-2); font-weight: 400; }
+.crumbs > * + *::before { content: '/'; color: var(--text-3); margin-right: 10px; font-weight: 400; }
+.caption-controls button { display: grid; place-items: center; height: 42px; width: 46px; }
+.caption-controls button:hover, .quick-launch:hover { background: var(--surface-3); }
+.caption-controls button:last-child:hover { background: #c42b1c; color: white; }
+.quick-launch { gap: 7px; margin-left: auto; white-space: nowrap; font-size: 13px; }
+.nav-tabs, .platforms { display: grid; gap: 3px; }
+.platforms { margin-top: 24px; overflow-y: auto; padding-bottom: 8px; }
+.platforms h2 { margin: 0 10px 6px; font-size: 12px; color: var(--text-2); }
+.sidebar :is(.nav-tabs, .platforms, .sidebar-end) button {
   display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.top-nav {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 16px;
-  height: 60px;
-  flex-shrink: 0;
-  padding: 0 20px;
-  background: var(--nav-bg);
-  backdrop-filter: saturate(180%) blur(20px);
-}
-
-.brand {
-  display: flex;
+  gap: 11px;
+  width: 100%;
   min-width: 0;
-  align-items: center;
-  gap: 10px;
+  padding: 8px 11px;
+  text-align: left;
+  border-radius: 8px;
 }
-
-.brand-mark {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.brand-name {
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.nav-tabs {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--surface-2);
-}
-
-.nav-tabs .segmented-item {
-  padding: 6px 16px;
-}
-
-.nav-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+.platforms button { font-size: 13px; }
+.platform-count { margin-left: auto; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.platforms { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }
+.sidebar { min-height: 0; }
+.sidebar-end { flex-shrink: 0; }
+.sidebar button:hover { background: var(--surface-3); }
+.sidebar button[aria-current] { background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 10%); font-weight: 600; }
+.sidebar button[aria-current] svg { color: var(--accent); }
+.platforms button[aria-pressed=true] { background: var(--surface-3); font-weight: 600; }
+.sidebar-end { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); }
+.app-shell .content-scroll { padding: 0 0 22px; }
+.app-shell .command-header { padding: 0 0 14px; }
+.app-shell :is(.btn-secondary, .btn-ghost, .btn-primary, .btn-danger, .input, .segmented, .segmented-item) { border-radius: 8px; }
+.app-shell :is(.card, .list-card, .prompt-list) { border-radius: 12px; }
+.app-shell .modal-overlay { top: 48px; padding: 12px; }
+.app-shell .modal-panel { border-radius: 16px; max-height: calc(100vh - 72px); }
+.app-shell .row-item:focus-visible { outline-offset: -3px; }
+@media (max-width: 1040px) {
+  .sidebar { width: 166px; }
+  .quick-launch kbd { display: none; }
+  .app-main { padding-inline: 6px 14px; }
+  .top-nav { padding-left: 6px; }
 }
 
 .page-shell {
@@ -936,13 +925,55 @@ body.quick-body {
 }
 
 /* Prompt library and quick picker */
-.prompt-library, .quick-panel, .quick-launch {
+.skill-tools { display: flex; align-items: center; gap: 8px; }
+.skill-tools .search-field .input { border-radius: 8px; }
+.skill-tools .search-field { flex: 1; min-width: 0; max-width: 340px; }
+.skill-tools .input, .prompt-tools .input { height: 35px; }
+.skill-tools button[aria-pressed=true] { color: var(--ink); background: var(--accent-soft); border-color: transparent; }
+.install-options {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 5px;
+  width: 150px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 9%);
+  z-index: 10;
+}
+.install-options button { width: 100%; padding: 8px; border-radius: 6px; text-align: left; font-size: 13px; }
+.install-options button:hover { background: var(--surface-2); }
+.skill-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30% 98px;
+  gap: 18px;
+  align-items: center;
+  padding: 11px 16px;
+}
+.skill-list > .skill-columns { color: var(--text-2); font-size: 12px; padding-block: 9px; }
+.skill-list > .skill-columns span:last-child { text-align: right; padding-right: 21px; }
+.skill-list .row-meta { display: block; color: var(--text); }
+.skill-list .row-desc { font-size: 12px; }
+.skill-entry { border-top: 1px solid var(--border); }
+.skill-state { display: flex; align-items: center; justify-content: flex-end; font-size: 12px; gap: 6px; color: var(--text-2); }
+.skill-state[data-status="一致"] { color: #117149; }
+.skill-state[data-status="有差异"], .skill-warning, .skill-state[data-status="未能比较"] { color: #a14b0b; }
+html.dark .skill-state[data-status="一致"] { color: #71d8ad; }
+html.dark .skill-state[data-status="有差异"], html.dark .skill-warning, html.dark .skill-state[data-status="未能比较"] { color: #ffb374; }
+.skill-state[data-status="同一来源"], .skill-state[data-status="链接"] { color: var(--ink); }
+.skill-entry button[aria-expanded=true] .row-chevron { transform: rotate(90deg); }
+.skill-entry button[aria-expanded=true], .skill-locations { background: var(--hover); }
+.skill-locations { padding: 0 16px 6px 44px; }
+.skill-location { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; }
+
+.app-shell, .quick-panel, .quick-launch {
   --text-2: #606069;
   --text-3: #676771;
   --ink: #554ac5;
 }
 
-html.dark :is(.prompt-library, .quick-panel, .quick-launch) {
+html.dark :is(.app-shell, .quick-panel, .quick-launch) {
   --text-2: #b5b5c0;
   --text-3: #aaaab4;
   --ink: #b3abff;
@@ -966,9 +997,6 @@ html.dark :is(.prompt-library, .quick-panel, .quick-launch) {
   margin-inline: auto;
 }
 
-.prompt-library .command-header {
-  padding-block: 20px 14px;
-}
 
 .prompt-tools, .prompt-sources, .prompt-sources button, .prompt-row, .prompt-edit {
   display: flex;
@@ -976,12 +1004,13 @@ html.dark :is(.prompt-library, .quick-panel, .quick-launch) {
 }
 
 .prompt-tools {
-  margin-top: 24px;
+  margin-top: 12px;
   gap: 10px;
 }
 
 .prompt-sources {
-  gap: 22px;
+  gap: clamp(12px, 1.7vw, 22px);
+  white-space: nowrap;
   margin-right: auto;
 }
 
@@ -1026,6 +1055,10 @@ html.dark .prompt-tools select.input {
   border-radius: 10px;
 }
 
+.favorite[aria-pressed=true] svg, .fav-mark { color: var(--ink); fill: currentColor; }
+.fav-mark { width: 15px; height: 15px; flex-shrink: 0; }
+.prompt-tools .search-field { flex: 1; }
+.prompt-tools .btn-ghost { margin-left: auto; }
 .prompt-list {
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -1060,7 +1093,7 @@ html.dark .prompt-tools select.input {
   flex: 1;
   min-width: 0;
   gap: 18px;
-  padding: 18px 0;
+  padding: 13px 0;
   text-align: left;
 }
 

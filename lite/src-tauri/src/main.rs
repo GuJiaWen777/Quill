@@ -40,15 +40,7 @@ fn watch(app: &AppHandle, cfg: &Config) -> Result<()> {
     let handle = app.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(e) = event {
-            if !e.kind.is_access()
-                && (e.kind.is_remove()
-                    || e.paths.iter().any(|p| {
-                        p.is_dir()
-                            || p.file_name().is_some_and(|s| {
-                                s.to_string_lossy().eq_ignore_ascii_case("SKILL.md")
-                            })
-                    }))
-            {
+            if !e.kind.is_access() {
                 let _ = handle.emit("skills:changed", ());
             }
         }
@@ -133,6 +125,7 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
             | "backup:info"
             | "backup:inspect"
             | "skills:get"
+            | "skills:openFolder"
             | "skills:copies"
             | "skills:list"
             | "skills:preview"
@@ -210,6 +203,15 @@ async fn request(app: AppHandle, channel: String, args: Value) -> Result<Value, 
 fn main() {
     let start_quick = env::args_os().skip(1).any(|arg| arg == "--quick");
     let mut context = tauri::generate_context!();
+    // Portable/test profiles must not forward their commands to the user's instance.
+    if let Some(profile) = env::var_os("AIBENCH_USER_DATA") {
+        use sha2::{Digest, Sha256};
+        let key = Sha256::digest(profile.as_encoded_bytes());
+        context
+            .config_mut()
+            .identifier
+            .push_str(&format!(".profile-{:x}", key));
+    }
     if start_quick {
         context.config_mut().app.windows[0].create = false;
     }

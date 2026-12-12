@@ -1,6 +1,7 @@
 export type ThemeMode = 'system' | 'light' | 'dark'
 
 export interface Framework {
+  platformId?: string
   id: string
   name: string
   path: string
@@ -20,6 +21,8 @@ export interface SkillMeta {
 }
 
 export interface SkillItem {
+  linked?: boolean
+  realPath?: string
   dirName: string
   frameworkId: string
   frameworkName: string
@@ -34,6 +37,7 @@ export interface SkillDetail extends SkillItem {
 }
 
 export interface SkillCopy {
+  linked?: boolean
   frameworkId: string
   frameworkName: string
   path: string
@@ -73,6 +77,8 @@ export interface ArchiveRecord {
 }
 
 export interface PromptItem {
+  favorite?: boolean
+  lastUsed?: string
   id: string
   title: string
   body: string
@@ -243,11 +249,18 @@ export interface UpdateSkillInput {
 }
 
 export interface AibenchApi {
+  windowControls?: {
+    minimize: () => Promise<void>
+    toggleMaximize: () => Promise<void>
+    isMaximized: () => Promise<boolean>
+    close: () => Promise<void>
+  }
   config: {
     get: () => Promise<AppConfig>
     update: (partial: Partial<AppConfig>) => Promise<AppConfig>
   }
   skills: {
+    openFolder: (frameworkId: string, dirName: string) => Promise<void>
     list: (frameworkId: string) => Promise<SkillItem[]>
     get: (frameworkId: string, dirName: string) => Promise<SkillDetail | null>
     installFromPath: (
@@ -275,6 +288,8 @@ export interface AibenchApi {
     deletePermanent: (id: string) => Promise<void>
   }
   prompts: {
+    favorite: (id: string, value: boolean) => Promise<void>
+    used: (id: string) => Promise<void>
     list: (query?: string, tag?: string) => Promise<PromptItem[]>
     create: (title: string, body: string, tags: string[]) => Promise<PromptItem>
     update: (

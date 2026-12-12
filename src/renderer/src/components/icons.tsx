@@ -3,6 +3,19 @@ interface IconProps {
 }
 
 const paths = {
+  skills: 'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  settings: 'M3 6h5m4 0h9M3 18h10m4 0h4M8 4h4v4H8zM13 16h4v4h-4z',
+  sidebar: 'M3 4h18v16H3zM10 4v16',
+  refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  folder: 'M3 5h7l2 3h9v11H3z',
+  star: 'M12 2l3 6.4 7 1-5 4.9 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-4.9 7-1z',
+  file: 'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',
+  down: 'M6 9l6 6 6-6',
+  minimize: 'M4 12h16',
+  maximize: 'M4 4h16v16H4z',
+  restore: 'M4 8h12v12H4zM8 8V4h12v12h-4',
+  close: 'M4 4l16 16M20 4 4 20',
   copy: 'M9 9h11v12H9z M15 6V3H4v12h2',
   check: 'M4 12l5 5L20 6',
   plus: 'M12 5v14M5 12h14',

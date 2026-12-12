@@ -25,7 +25,7 @@ export default function PromptsView(): React.ReactElement {
   const [prompts, setPrompts] = useState<PromptItem[]>([])
   const [categories, setCategories] = useState<PromptCategory[]>([])
   const [search, setSearch] = useState('')
-  const [source, setSource] = useState<'mine' | 'examples' | null>(null)
+  const [source, setSource] = useState<'mine' | 'favorites' | 'recent' | 'examples' | null>(null)
   const [activeCategory, setActiveCategory] = useState('')
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [draft, setDraft] = useState<PromptItem | null>(null)
@@ -61,6 +61,23 @@ export default function PromptsView(): React.ReactElement {
 
   useEffect(refresh, [refresh])
 
+  useEffect(() => {
+    const onFocus = (): void => {
+      void window.aibench.prompts.list().then(setPrompts).catch(console.error)
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
+  const toggleFavorite = async (prompt: PromptChoice): Promise<void> => {
+    try {
+      await window.aibench.prompts.favorite(prompt.id, !prompt.favorite)
+      setPrompts((items) => items.map((p) => p.id === prompt.id ? { ...p, favorite: !prompt.favorite } : p))
+    } catch (error) {
+      showError(error, '收藏失败')
+    }
+  }
+
   const showingExamples = source === 'examples' || (source === null && prompts.length === 0)
   const visiblePrompts = useMemo(() => {
     if (showingExamples) return searchChoices(examples, search)
@@ -69,8 +86,12 @@ export default function PromptsView(): React.ReactElement {
       : prompts.filter((prompt) => activeCategory === '-'
           ? prompt.tags.length === 0
           : prompt.tags.includes(activeCategory.slice(1)))
-    return searchChoices(items, search)
-  }, [showingExamples, activeCategory, prompts, search])
+    const result = searchChoices(items, search)
+    if (source === 'favorites') return result.filter((p) => p.favorite)
+    if (source === 'recent') return result.filter((p) => p.lastUsed)
+      .sort((a, b) => (b.lastUsed ?? '').localeCompare(a.lastUsed ?? ''))
+    return result
+  }, [showingExamples, activeCategory, prompts, search, source])
 
   const uncategorizedCount = prompts.filter((prompt) => prompt.tags.length === 0).length
   const categoryNames = categories.map((category) => category.name)
@@ -149,6 +170,11 @@ export default function PromptsView(): React.ReactElement {
     try {
       await navigator.clipboard.writeText(text)
       setCopyTarget(null)
+      if (id && prompts.some((p) => p.id === id)) {
+        void window.aibench.prompts.used(id).then(() => {
+          setPrompts((items) => items.map((p) => p.id === id ? { ...p, lastUsed: new Date().toISOString() } : p))
+        }).catch(console.error)
+      }
       setCopiedId(id)
       if (copyTimer.current) window.clearTimeout(copyTimer.current)
       copyTimer.current = window.setTimeout(() => setCopiedId(null), 1500)
@@ -231,9 +257,13 @@ export default function PromptsView(): React.ReactElement {
     <div className="page-shell prompt-library">
       <header className="command-header">
         <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="command-title">Prompts</h2>
-            <p className="command-subtitle">在任意应用里，单击系统托盘的 AIBench 图标即可选取并复制。</p>
+          <div className="prompt-sources" aria-label="Prompt 来源" role="group">
+            <button type="button" aria-pressed={!showingExamples && (!source || source === 'mine')} onClick={() => setSource('mine')}>
+              我的 Prompt <span>{prompts.length}</span>
+            </button>
+            <button type="button" aria-pressed={source === 'favorites'} onClick={() => setSource('favorites')}>收藏</button>
+            <button type="button" aria-pressed={source === 'recent'} onClick={() => setSource('recent')}>最近使用</button>
+            <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>示例</button>
           </div>
           <div className="flex items-center gap-2">
             {prompts.length > 0 && (
@@ -248,14 +278,6 @@ export default function PromptsView(): React.ReactElement {
         </div>
 
         <div className="prompt-tools">
-          <div className="prompt-sources" aria-label="Prompt 来源" role="group">
-            <button type="button" aria-pressed={!showingExamples} onClick={() => setSource('mine')}>
-              我的 Prompt <span>{prompts.length}</span>
-            </button>
-            <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>
-              示例 <span>{examples.length}</span>
-            </button>
-          </div>
           <div className="search-field">
             <SearchIcon />
             <input
@@ -267,7 +289,7 @@ export default function PromptsView(): React.ReactElement {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {!showingExamples && (
+          {showingExamples ? <span className="ml-auto text-xs text-[var(--text-2)]">试用示例，保存后加入我的 Prompt</span> : (
             <>
               <select className="input" aria-label="筛选分类" value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}>
@@ -303,8 +325,13 @@ export default function PromptsView(): React.ReactElement {
               </>
             ) : (
               <>
-                <p className="empty-state-title">还没有保存过 Prompt</p>
-                <button className="btn-secondary" onClick={() => setSource('examples')}>从示例开始</button>
+                <p className="empty-state-title">
+                  {source === 'favorites' ? '点击 Prompt 旁的星标即可收藏' :
+                    source === 'recent' ? '复制过的个人 Prompt 会显示在这里' : '还没有保存过 Prompt'}
+                </p>
+                <button className="btn-secondary" onClick={() => setSource(prompts.length ? 'mine' : 'examples')}>
+                  {prompts.length ? '查看我的 Prompt' : '从示例开始'}
+                </button>
               </>
             )}
           </div>
@@ -314,13 +341,19 @@ export default function PromptsView(): React.ReactElement {
               const copied = copiedId === prompt.id
               return (
                 <article key={prompt.id} className="prompt-row">
+                  {!showingExamples && (
+                    <button className="icon-btn favorite" aria-pressed={!!prompt.favorite}
+                      title={prompt.favorite ? '取消收藏' : '收藏'} onClick={() => void toggleFavorite(prompt)}>
+                      <PromptIcon name="star" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="prompt-edit"
                     title={showingExamples ? '编辑并另存为我的 Prompt' : '编辑 Prompt'}
                     onClick={() => prompt.updatedAt === undefined ? createNew(prompt) : openEditor(prompt)}
                   >
-                    <PromptIcon name={showingExamples ? prompt.id : 'prompt'} className="prompt-symbol" />
+                    {showingExamples && <PromptIcon name={prompt.id} className="prompt-symbol" />}
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-3">
                         <strong className="truncate">{prompt.title}</strong>

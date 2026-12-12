@@ -1,4 +1,4 @@
-import { app, ipcMain, dialog, nativeTheme } from 'electron'
+import { app, ipcMain, dialog, nativeTheme, shell } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { getConfig, updateConfig, ensureDataDirs } from './config'
 import * as skillService from './skill-service'
@@ -38,6 +38,13 @@ export function registerIpcHandlers(): void {
     },
 
     'skills:list': (_e, frameworkId) => skillService.listSkills(frameworkId),
+
+    'skills:openFolder': async (_e, id, name) => {
+      const skill = skillService.getSkill(id, name)
+      if (!skill) throw new Error('SKILL_NOT_FOUND')
+      const error = await shell.openPath(skill.path)
+      if (error) throw new Error(error)
+    },
 
     'skills:get': (_e, frameworkId, dirName) => skillService.getSkill(frameworkId, dirName),
 
@@ -112,6 +119,8 @@ export function registerIpcHandlers(): void {
       archiveService.deleteArchivePermanent(id)
     },
 
+    'prompts:favorite': (_e, id, value) => promptDb.favorite(id, value),
+    'prompts:used': (_e, id) => promptDb.markUsed(id),
     'prompts:list': (_e, query, tag) => promptDb.listPrompts(query, tag),
 
     'prompts:create': (_e, title, body, tags) => promptDb.createPrompt(title, body, tags),

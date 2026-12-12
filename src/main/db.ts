@@ -24,6 +24,7 @@ export function getDb(): DatabaseSync {
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   db = new DatabaseSync(dbPath())
   migrate(db)
+  db.exec('CREATE TABLE IF NOT EXISTS prompt_usage (prompt_id TEXT PRIMARY KEY, favorite INTEGER NOT NULL DEFAULT 0, last_used TEXT)')
   return db
 }
 
@@ -158,6 +159,8 @@ function rowToPrompt(row: {
   tags: string
   created_at: string
   updated_at: string
+  favorite?: number
+  last_used?: string
 }): PromptItem {
   return {
     id: row.id,
@@ -165,7 +168,9 @@ function rowToPrompt(row: {
     body: row.body,
     tags: parseTags(row.tags),
     createdAt: row.created_at,
-    updatedAt: row.updated_at
+    updatedAt: row.updated_at,
+    favorite: !!row.favorite,
+    lastUsed: row.last_used ?? undefined
   }
 }
 
@@ -221,7 +226,7 @@ function insertRevision(prompt: PromptItem): void {
 }
 
 export function listPrompts(query?: string, tag?: string): PromptItem[] {
-  const rows = getDb().prepare('SELECT * FROM prompts ORDER BY updated_at DESC').all() as Array<{
+  const rows = getDb().prepare('SELECT p.*, u.favorite, u.last_used FROM prompts p LEFT JOIN prompt_usage u ON p.id=u.prompt_id ORDER BY updated_at DESC').all() as Array<{
     id: string
     title: string
     body: string
@@ -295,9 +300,20 @@ export function updatePrompt(
   })
 }
 
+export function favorite(id: string, value: boolean): void {
+  getDb().prepare(`INSERT INTO prompt_usage(prompt_id, favorite) SELECT id, ? FROM prompts WHERE id=?
+    ON CONFLICT(prompt_id) DO UPDATE SET favorite=excluded.favorite`).run(Number(value), id)
+}
+
+export function markUsed(id: string): void {
+  getDb().prepare(`INSERT INTO prompt_usage(prompt_id, last_used) SELECT id, ? FROM prompts WHERE id=?
+    ON CONFLICT(prompt_id) DO UPDATE SET last_used=excluded.last_used`).run(new Date().toISOString(), id)
+}
+
 export function deletePrompt(id: string): void {
   withTransaction(() => {
     getDb().prepare('DELETE FROM prompt_revisions WHERE prompt_id = ?').run(id)
+    getDb().prepare('DELETE FROM prompt_usage WHERE prompt_id = ?').run(id)
     getDb().prepare('DELETE FROM prompts WHERE id = ?').run(id)
   })
 }

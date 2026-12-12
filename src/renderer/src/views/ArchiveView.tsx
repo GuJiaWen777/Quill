@@ -6,10 +6,9 @@ import { showError } from '../lib/errors'
 
 interface Props {
   config: AppConfig
-  embedded?: boolean
 }
 
-export default function ArchiveView({ config, embedded = false }: Props): React.ReactElement {
+export default function ArchiveView({ config }: Props): React.ReactElement {
   const [records, setRecords] = useState<ArchiveRecord[]>([])
   const [restoreTarget, setRestoreTarget] = useState<ArchiveRecord | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ArchiveRecord | null>(null)
@@ -66,14 +65,8 @@ export default function ArchiveView({ config, embedded = false }: Props): React.
   }
 
   return (
-    <div className="flex h-full flex-col">
-      {!embedded && (
-        <header className="command-header">
-          <h2 className="command-title">归档</h2>
-          <p className="command-subtitle">已移除的 Skill，可恢复或彻底删除</p>
-        </header>
-      )}
-      <div className={embedded ? '' : 'content-scroll'}>
+    <div className="page-shell">
+      <div className="content-scroll">
         {records.length === 0 ? (
           <div className="empty-state">
             <p className="empty-state-title">归档为空</p>
