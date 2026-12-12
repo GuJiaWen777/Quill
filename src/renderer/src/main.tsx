@@ -1,7 +1,5 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App'
-import QuickSearch from './views/QuickSearch'
 import { showError } from './lib/errors'
 import './index.css'
 
@@ -16,6 +14,8 @@ window.addEventListener('unhandledrejection', (event) => {
   showError(event.reason)
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>{isQuickWindow ? <QuickSearch /> : <App />}</StrictMode>
-)
+// The tray picker does not need the skill manager, editors or diff viewer.
+const view = isQuickWindow ? import('./views/QuickSearch') : import('./App')
+void view.then(({ default: View }) => {
+  createRoot(document.getElementById('root')!).render(<StrictMode><View /></StrictMode>)
+})

@@ -133,7 +133,7 @@ export default function RevisionHistory({
                 </span>
               </div>
               {showDiff ? (
-                <LineDiff lines={diff} emptyLabel="与当前编辑内容一致" />
+                <LineDiff key={selected.id} lines={diff} emptyLabel="与当前编辑内容一致" />
               ) : (
                 <pre className="whitespace-pre-wrap break-all p-3 font-mono text-xs leading-5 text-slate-700 dark:text-slate-200">
                   {selected.body || '（空）'}

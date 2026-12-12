@@ -1,7 +1,8 @@
 import fs from 'fs'
 import path from 'path'
 import type { GithubSkillFile, GithubSkillPreview } from '../shared/types'
-import { findSkillRoots, listSkillFiles, readSkillFromDir } from './skill-utils'
+import { listSkillFiles } from './skill-files'
+import { findSkillRoots, readSkillFromDir } from './skill-utils'
 
 export interface StagedSkill extends GithubSkillPreview {
   /** Absolute path inside the staging directory; never sent to the renderer. */
@@ -76,7 +77,7 @@ export function scanStagedSkills(baseDir: string, rootFallbackName: string): Sta
     if (seenDirNames.has(dirName)) continue
     seenDirNames.add(dirName)
 
-    const relativeFiles = listSkillFiles(root)
+    const relativeFiles = listSkillFiles(root, 1000)
     const files: GithubSkillFile[] = []
     let totalBytes = 0
     let scriptCount = 0

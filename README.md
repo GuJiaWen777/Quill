@@ -1,40 +1,58 @@
 # AIBench
 
-本地 Agent Skill 与 Prompt 管理桌面工具（Electron + React + TypeScript）。
+本地 Agent Skill 与 Prompt 管理桌面工具。Windows x64 默认开发和构建入口已切换至 [AIBench Lite](lite/README.md)，使用 Tauri 2、系统 WebView2、React 和 SQLite。原 Electron 版仍可单独运行。
+
+## Windows 快速开始
+
+发布目录里的 `AIBench-Lite-1.0.1-Setup-x64.exe` 是轻量版安装包。首次安装时若缺少 WebView2，安装程序会联网获取运行时。Lite 暂不自动更新。
+
+开发需要 Node.js 22.18+、Rust 和 Windows 编译工具链。只开发 Lite 时，在仓库根目录执行以下命令即可，无需安装 Electron 依赖。
+
+```bash
+npm ci --prefix lite
+npm run dev
+npm run build        # 构建本地安装包，输出到 release/
+npm run test:lite    # Rust 数据库、归档和备份测试
+npm run test:lite:e2e  # 构建后用隔离数据驱动 WebView2
+```
+
+Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导出备份，在 Lite 的设置中选择「从备份恢复」。两版默认扫描相同的 Framework 目录，原机迁移通常无需再次写入已安装 Skill。详见[迁移和回退](lite/README.md)。
 
 ## 界面预览
 
 ![Skills 管理界面](docs/screenshots/skills.png)
 
-![Prompts 卡片列表](docs/screenshots/prompts.png)
+![Prompts 示例列表](docs/screenshots/prompts.png)
 
 ![从 GitHub 安装 Skill](docs/screenshots/github-install.png)
 
 ![Prompt 编辑详情](docs/screenshots/prompt-editor.png)
 
-![全局快速搜索](docs/screenshots/quick-search.png)
+![快速复制窗口](docs/screenshots/quick-search.png)
 
 ## 功能
 
-- **Skills**：按 Agent Framework 筛选浏览；安装文件夹 / zip；新建与编辑；归档与恢复；跨 Framework 副本对比与同步
+- **Skills**：按 Agent Framework 筛选浏览；安装文件夹 / zip；新建与编辑；归档与恢复；外部修改 `SKILL.md` 后自动刷新列表
+- **副本对比与同步**：后台比较各 Framework 下同名 Skill 的文件内容，默认只列出差异。选中文本文件后加载预览，二进制文件和超过 2 MiB 的文件仍参与比较。同步使用磁盘上已保存的内容
 - **GitHub 安装**：粘贴仓库或 `/tree/` 子目录链接，预览 `SKILL.md`、文件列表和脚本后再安装到指定 Framework；不执行下载内容
-- **Prompts**：SQLite 存储；卡片浏览；点击卡片打开详情；详情顶部复制正文；分类标签管理；复制时可填充 `{{变量}}`；导出 Markdown；历史版本对比与恢复（每 Prompt 保留 50 条）
-- **快速搜索**：托盘常驻，关闭主窗口后继续运行；`Ctrl+Shift+Space`（macOS 为 `Cmd+Shift+Space`）唤起轻量窗口，输入即搜 Prompt，回车复制，含 `{{变量}}` 时可先填写；`Esc` 或失焦收起
+- **Prompts** 支持按标题、正文和分类搜索。点击标题编辑，点击行末的「复制」直接取用。空库会先展示六个示例，选择「使用模板」并保存后才写入个人库。支持分类、Markdown 导出和历史版本对比与恢复，每条保留 50 个版本。
+- **长文本对比**：Skill 文件和 Prompt 历史版本支持折叠未改动行，展开后可分页查看全文
+- **快速复制** 单击系统托盘图标、点击顶栏的「快速复制」或按 `Ctrl+Shift+Space`（macOS 为 `Cmd+Shift+Space`）打开列表。点击条目或按回车复制，遇到 `{{变量}}` 时可先填写。按 Esc 或点击窗外收起。关闭主窗口后仍可用，右键托盘图标可以重开主窗口或退出。
 - **备份与恢复**：把 Prompt 数据库、设置与归档导出为单个 zip，可附带已安装 Skill；恢复前自动保存当前数据快照
 - **健康检查**：只读扫描 Framework 路径、Skill 文件、归档记录和数据库，可一键修复安全问题
 - **内置 Framework**：Codex CLI、Cursor、Claude Code、Hermes、OpenClaw；可添加 Custom Framework
 - **设置**：Framework 路径、归档目录、导出目录、浅色 / 深色 / 跟随系统主题
-- **自动更新**：正式版从 GitHub Releases 后台检查并下载更新，退出时安装
+- **自动更新**：仅 Electron 安装版从 GitHub Releases 检查并下载更新
 
-## 技术栈
+## Electron 兼容版
 
 Electron 35 · React 19 · TypeScript · electron-vite · Tailwind CSS · `node:sqlite`
 
-## 开发
+### 开发
 
 ```bash
 npm install
-npm run dev
+npm run electron:dev
 npm test          # 单元测试（Node 内置 test runner）
 npm run test:e2e  # 端到端冒烟测试：先构建，再用 Playwright 驱动真实 Electron
 npm run typecheck
@@ -58,18 +76,18 @@ tests          单元测试（Node 内置 test runner）与 tests/e2e（Playwrig
 - 数据库 schema 版本记录在 `PRAGMA user_version`，升级逻辑在 `src/main/db-migrations.ts`。新增表或字段时追加迁移，不要修改已经发布的迁移。
 - 备份压缩（`backup-worker.ts`，通过 electron-vite 的 `?nodeWorker` 打包）在 worker 线程执行，避免大目录拖慢主进程；主进程只负责导出数据库快照和汇总 manifest。
 
-## 构建
+### 构建
 
 ```bash
-npm run build
-npm run preview
+npm run electron:build
+npm run electron:preview
 ```
 
-## Release
+### Electron 发布
 
 ```bash
-npm run release          # 本地打包，不上传
-npm run release:publish  # 打包并上传到 GitHub Releases（需要 GH_TOKEN）
+npm run electron:release          # 本地打包，不上传
+npm run electron:release:publish  # 打包并上传到 GitHub Releases（需要 GH_TOKEN）
 ```
 
 Windows 产物输出到 `release/`，包括安装包、便携版和 zip 包。

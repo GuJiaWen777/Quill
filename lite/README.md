@@ -1,0 +1,38 @@
+# AIBench Lite
+
+Windows x64 桌面版，使用 Tauri 2、Rust、SQLite 和系统 WebView2。安装包只携带应用和加载器。电脑缺少 WebView2 时，安装程序会联网获取运行时。
+
+## 使用和迁移
+
+运行 `release/AIBench-Lite-1.0.1-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
+
+Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Lite 不会自动导入旧版数据库。两版使用相同的默认 Framework 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
+
+1. 在 Electron 版的「设置 → 备份与恢复」中导出备份，然后从托盘退出旧版，释放全局快捷键。
+2. 在 Lite 的「设置 → 备份与恢复」中选择旧版 zip，核对 Prompt、分类、历史版本和归档数量。原机迁移可取消「恢复已安装 Skill」。
+3. 恢复设置时沿用当前 Lite 归档目录，避免覆盖原应用归档。若选择恢复 Skill，文件会写到恢复开始前配置的 Framework 目录，默认跳过已存在的副本。恢复前的数据快照保留在 `restore-safety/`。
+4. 回退时从托盘退出 Lite，打开旧版即可继续使用原数据库。两份数据库互相独立，切换前先备份新增内容。
+
+Lite 当前使用本地安装包升级，未接入 Electron 的自动更新服务。安装包未签名。
+
+## 开发
+
+在仓库根目录运行。需要 Node.js 22.18+、Rust stable、Windows x64 编译环境和 WebView2。可使用 MSVC 或 MinGW-w64。GNU 工具链还需要 GCC 编译内置 SQLite。构建脚本也能识别 `lite/.tools/` 下的本地 Cargo 和 rustup。
+
+```powershell
+npm ci --prefix lite
+npm run dev
+npm run build
+npm run preview
+npm run test:lite
+npm run test:lite:e2e
+```
+
+`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。要运行 WebView2 测试，先退出常驻的 Lite 实例，再运行 `npm run test:lite:e2e`，测试会创建独立用户目录。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
+
+- `main.ts` 对接共享的 `window.aibench` 接口，界面复用仓库的 `src/renderer`，类型复用 `src/shared`。
+- `src-tauri/src/main.rs` 管理窗口、托盘、全局快捷键、目录监听和命令调度。
+- `data.rs` 与 `schema.sql` 管理设置及 SQLite。当前兼容 Electron 数据库版本 1，更高版本会拒绝写入。
+- `skills.rs`、`packages.rs` 和 `health.rs` 分别提供 Skill、压缩包与 GitHub 安装、健康检查功能。
+
+保留的 Electron 命令见仓库根目录的 [README](../README.md)。

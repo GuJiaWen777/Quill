@@ -33,12 +33,12 @@ function createTray(): void {
   }
 
   tray = new Tray(image.resize({ width: 16, height: 16 }))
-  tray.setToolTip('AIBench')
+  tray.setToolTip('AIBench · 左键快速复制，右键打开菜单')
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '打开 AIBench', click: () => options?.onShowMain() },
       {
-        label: '快速搜索 Prompt',
+        label: '快速复制 Prompt',
         accelerator: QUICK_SHORTCUT,
         registerAccelerator: false,
         click: () => showQuickWindow()
@@ -53,7 +53,7 @@ function createTray(): void {
       }
     ])
   )
-  tray.on('click', () => options?.onShowMain())
+  tray.on('click', showQuickWindow)
 }
 
 function createQuickWindow(): void {
@@ -116,7 +116,7 @@ function positionQuickWindow(): void {
   quickWindow.setPosition(x, y, false)
 }
 
-function showQuickWindow(): void {
+export function showQuickWindow(): void {
   createQuickWindow()
   if (!quickWindow) return
   positionQuickWindow()

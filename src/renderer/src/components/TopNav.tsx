@@ -1,3 +1,6 @@
+import { showError } from '../lib/errors'
+import { PromptIcon } from './icons'
+
 export type ViewId = 'skills' | 'prompts' | 'settings'
 
 const tabs: { id: ViewId; label: string }[] = [
@@ -38,6 +41,17 @@ export default function TopNav({ current, onChange }: Props): React.ReactElement
       </nav>
 
       <div className="nav-actions">
+        <button
+          type="button"
+          className="btn-secondary quick-launch"
+          data-testid="quick-launch"
+          title="选择 Prompt 复制，也可单击系统托盘图标"
+          onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}
+        >
+          <PromptIcon name="copy" />
+          快速复制
+          <kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} Shift Space</kbd>
+        </button>
         <button
           type="button"
           data-testid="nav-settings"

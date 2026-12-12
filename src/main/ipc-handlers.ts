@@ -10,7 +10,7 @@ import * as exportService from './export-service'
 import * as backupService from './backup-service'
 import * as healthService from './health-service'
 import { restartSkillWatcher, notifySkillsChanged } from './watcher'
-import { hideQuickWindow } from './quick-launcher'
+import { hideQuickWindow, showQuickWindow } from './quick-launcher'
 import type { IpcArgs, IpcChannel, IpcResult } from '../shared/ipc'
 import type { AppConfig } from '../shared/types'
 
@@ -41,11 +41,17 @@ export function registerIpcHandlers(): void {
 
     'skills:get': (_e, frameworkId, dirName) => skillService.getSkill(frameworkId, dirName),
 
-    'skills:installFromPath': (_e, sourcePath, frameworkIds, overwrite) =>
-      skillService.installFromPath(sourcePath, frameworkIds, overwrite),
+    'skills:installFromPath': (_e, sourcePath, frameworkIds, overwrite) => {
+      const result = skillService.installFromPath(sourcePath, frameworkIds, overwrite)
+      if (result.installed.length > 0) notifySkillsChanged()
+      return result
+    },
 
-    'skills:installFromZip': (_e, zipPath, frameworkIds, overwrite) =>
-      skillService.installFromZip(zipPath, frameworkIds, overwrite),
+    'skills:installFromZip': (_e, zipPath, frameworkIds, overwrite) => {
+      const result = skillService.installFromZip(zipPath, frameworkIds, overwrite)
+      if (result.installed.length > 0) notifySkillsChanged()
+      return result
+    },
 
     'skills:create': (_e, input) => {
       const result = skillService.createSkill(input)
@@ -67,6 +73,9 @@ export function registerIpcHandlers(): void {
     'skills:copies': (_e, dirName) => skillCompare.listSkillCopies(dirName),
 
     'skills:diff': (_e, dirName, a, b) => skillCompare.diffSkillCopies(dirName, a, b),
+
+    'skills:preview': (_e, id, dirName, file, digest) =>
+      skillCompare.previewSkillFile(id, dirName, file, digest),
 
     'skills:sync': (_e, source, dirName, targets) => {
       const result = skillCompare.syncSkillCopies(source, dirName, targets)
@@ -163,6 +172,7 @@ export function registerIpcHandlers(): void {
       app.exit(0)
     },
 
+    'quick:show': showQuickWindow,
     'quick:hide': () => {
       hideQuickWindow()
     },

@@ -1,59 +1,28 @@
-import crypto from 'node:crypto'
 import fs from 'fs'
 import path from 'path'
-import type {
-  InstallConflict,
-  InstallResult,
-  SkillCopy,
-  SkillDiff,
-  SkillFileDiff,
-  SkillFileStatus
-} from '../shared/types'
+import type { InstallConflict, InstallResult, SkillCopy, SkillDiff, SkillFileDiff } from '../shared/types'
 import { getConfig, getFramework } from './config'
-import { copyDir, hashSkillDir, listSkillFiles, resolveSkillDir } from './skill-utils'
+import { copyDir, resolveSkillDir } from './skill-utils'
+import { readSkillPreview } from './skill-files'
+import createCompareWorker from './skill-compare-worker?nodeWorker'
+import type { CompareJob } from './skill-compare-worker'
 
-const MAX_PREVIEW_BYTES = 256 * 1024
-const MAX_FILE_BYTES = 2 * 1024 * 1024
-
-interface FileInfo {
-  size: number
-  binary: boolean
-  digest: string
-  content: string | null
+function runCompare(job: CompareJob & { type: 'hash' }): Promise<string[]>
+function runCompare(job: CompareJob & { type: 'diff' }): Promise<SkillFileDiff[]>
+function runCompare(job: CompareJob): Promise<string[] | SkillFileDiff[]> {
+  return new Promise((resolve, reject) => {
+    const worker = createCompareWorker({ workerData: job })
+    worker.once('message', resolve)
+    worker.once('error', reject)
+    worker.once('exit', (code) => {
+      if (code !== 0) reject(new Error(`COMPARE_WORKER_EXIT_${code}`))
+    })
+  })
 }
 
-const EMPTY_FILE: FileInfo = { size: 0, binary: false, digest: '', content: null }
-
-function inspectFile(filePath: string): FileInfo {
-  const stat = fs.statSync(filePath)
-  if (stat.size > MAX_FILE_BYTES) {
-    return { size: stat.size, binary: true, digest: `size:${stat.size}`, content: null }
-  }
-  const buffer = fs.readFileSync(filePath)
-  const binary = buffer.subarray(0, 8000).includes(0)
-  return {
-    size: buffer.length,
-    binary,
-    digest: crypto.createHash('sha256').update(buffer).digest('hex'),
-    content: binary ? null : buffer.toString('utf-8')
-  }
-}
-
-export function listSkillCopies(dirName: string): SkillCopy[] {
-  return getConfig().frameworks.map((framework) => {
-    let dir: string
-    try {
-      dir = resolveSkillDir(framework.path, dirName)
-    } catch {
-      return {
-        frameworkId: framework.id,
-        frameworkName: framework.name,
-        path: '',
-        exists: false,
-        modifiedAt: null,
-        contentHash: null
-      }
-    }
+export async function listSkillCopies(dirName: string): Promise<SkillCopy[]> {
+  const copies = getConfig().frameworks.map((framework): SkillCopy => {
+    const dir = resolveSkillDir(framework.path, dirName)
     const skillFile = path.join(dir, 'SKILL.md')
     const exists = fs.existsSync(skillFile)
     return {
@@ -62,12 +31,33 @@ export function listSkillCopies(dirName: string): SkillCopy[] {
       path: dir,
       exists,
       modifiedAt: exists ? fs.statSync(skillFile).mtime.toISOString() : null,
-      contentHash: exists ? hashSkillDir(dir) : null
+      contentHash: null
     }
   })
+  const installed = copies.filter((copy) => copy.exists)
+  if (installed.length > 1) {
+    const hashes = await runCompare({ type: 'hash', dirs: installed.map((copy) => copy.path) })
+    installed.forEach((copy, index) => {
+      copy.contentHash = hashes[index]
+    })
+  }
+  return copies
 }
 
-export function diffSkillCopies(dirName: string, aId: string, bId: string): SkillDiff {
+export function previewSkillFile(
+  id: string,
+  dirName: string,
+  file: string,
+  digest: string
+): Promise<string> {
+  const framework = getFramework(id)
+  if (!framework) throw new Error('FRAMEWORK_NOT_FOUND')
+  const dir = resolveSkillDir(framework.path, dirName)
+  if (!fs.existsSync(path.join(dir, 'SKILL.md'))) throw new Error('SKILL_NOT_FOUND')
+  return readSkillPreview(dir, file, digest)
+}
+
+export async function diffSkillCopies(dirName: string, aId: string, bId: string): Promise<SkillDiff> {
   const aFramework = getFramework(aId)
   const bFramework = getFramework(bId)
   if (!aFramework || !bFramework) throw new Error('FRAMEWORK_NOT_FOUND')
@@ -77,31 +67,7 @@ export function diffSkillCopies(dirName: string, aId: string, bId: string): Skil
   if (!fs.existsSync(path.join(aDir, 'SKILL.md'))) throw new Error('SKILL_NOT_FOUND')
   if (!fs.existsSync(path.join(bDir, 'SKILL.md'))) throw new Error('SKILL_NOT_FOUND')
 
-  const aFiles = new Set(listSkillFiles(aDir))
-  const bFiles = new Set(listSkillFiles(bDir))
-  const allPaths = [...new Set([...aFiles, ...bFiles])].sort()
-
-  const files: SkillFileDiff[] = allPaths.map((relative) => {
-    const inA = aFiles.has(relative)
-    const inB = bFiles.has(relative)
-    const aInfo = inA ? inspectFile(path.join(aDir, relative)) : EMPTY_FILE
-    const bInfo = inB ? inspectFile(path.join(bDir, relative)) : EMPTY_FILE
-
-    let status: SkillFileStatus
-    if (inA && inB) status = aInfo.digest === bInfo.digest ? 'same' : 'modified'
-    else status = inA ? 'onlyA' : 'onlyB'
-
-    return {
-      path: relative,
-      status,
-      binary: aInfo.binary || bInfo.binary,
-      aContent: aInfo.content,
-      bContent: bInfo.content,
-      aSize: aInfo.size,
-      bSize: bInfo.size
-    }
-  })
-
+  const files = await runCompare({ type: 'diff', dirs: [aDir, bDir] })
   return {
     dirName,
     a: { frameworkId: aFramework.id, frameworkName: aFramework.name },

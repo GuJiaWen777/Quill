@@ -15,7 +15,6 @@ import {
   buildSkillMd,
   copyDir,
   findSkillRoots,
-  hashSkillDir,
   isValidDirName,
   readSkillFromDir,
   resolveSkillDir
@@ -57,8 +56,7 @@ export function getSkill(frameworkId: string, dirName: string): SkillDetail | nu
     meta: data.meta,
     modifiedAt: data.modifiedAt,
     body: data.body,
-    parseError: data.parseError,
-    contentHash: hashSkillDir(skillDir)
+    parseError: data.parseError
   }
 }
 

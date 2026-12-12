@@ -52,6 +52,10 @@ export interface IpcContract {
   'skills:remove': { args: [frameworkId: string, dirName: string]; result: void }
   'skills:copies': { args: [dirName: string]; result: SkillCopy[] }
   'skills:diff': { args: [dirName: string, a: string, b: string]; result: SkillDiff }
+  'skills:preview': {
+    args: [frameworkId: string, dirName: string, file: string, digest: string]
+    result: string
+  }
   'skills:sync': {
     args: [source: string, dirName: string, targets: string[]]
     result: InstallResult
@@ -106,6 +110,7 @@ export interface IpcContract {
 
   'app:relaunch': { args: []; result: void }
 
+  'quick:show': { args: []; result: void }
   'quick:hide': { args: []; result: void }
 
   'shell:pickFile': { args: [filters?: FileFilter[]]; result: string | null }

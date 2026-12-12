@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import type { SkillDiff, SkillFileStatus } from '@shared/types'
-import { diffLines } from '@shared/text-diff'
+import { useEffect, useMemo, useState } from 'react'
+import type { SkillDiff, SkillFileDiff, SkillFileStatus } from '@shared/types'
+import { diffLines, type TextDiffLine } from '@shared/text-diff'
+import { formatError } from '../lib/errors'
 import Modal from './Modal'
 import LineDiff from './LineDiff'
 
@@ -24,15 +25,10 @@ interface Props {
 }
 
 export default function SkillDiffView({ diff, onClose }: Props): React.ReactElement {
-  const [selectedPath, setSelectedPath] = useState<string | null>(
-    () => diff.files.find((file) => file.status !== 'same')?.path ?? diff.files[0]?.path ?? null
-  )
-
-  const selected = diff.files.find((file) => file.path === selectedPath) ?? null
-  const lines = useMemo(() => {
-    if (!selected || selected.binary) return []
-    return diffLines(selected.aContent ?? '', selected.bContent ?? '')
-  }, [selected])
+  const changes = useMemo(() => diff.files.filter((file) => file.status !== 'same'), [diff])
+  const [showAll, setShowAll] = useState(diff.identical)
+  const files = showAll ? diff.files : changes
+  const [selected, setSelected] = useState<SkillFileDiff | undefined>(files[0])
 
   return (
     <Modal
@@ -46,16 +42,30 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
         </button>
       }
     >
-      <div className="grid min-h-[460px] gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="grid h-[60vh] min-h-[320px] gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="space-y-1 overflow-y-auto">
           <div className="meta-line px-2">当前：{diff.a.frameworkName}</div>
           <div className="meta-line px-2 pb-2">目标：{diff.b.frameworkName}</div>
-          {diff.files.map((file) => (
+          {changes.length > 0 && changes.length < diff.files.length && (
+            <label className="flex items-center gap-2 px-2 pb-2 text-xs">
+              <input
+                type="checkbox"
+                checked={!showAll}
+                onChange={() => {
+                  if (selected?.status === 'same') setSelected(changes[0])
+                  setShowAll(!showAll)
+                }}
+              />
+              只看差异（{changes.length} / {diff.files.length}）
+            </label>
+          )}
+          {files.map((file) => (
             <button
               key={file.path}
               type="button"
-              className={selectedPath === file.path ? 'side-filter-active' : 'side-filter'}
-              onClick={() => setSelectedPath(file.path)}
+              className={selected === file ? 'side-filter-active' : 'side-filter'}
+              title={file.path}
+              onClick={() => setSelected(file)}
             >
               <span className="truncate font-mono text-xs">{file.path}</span>
               <span className={`shrink-0 text-xs font-semibold ${STATUS_CLASS[file.status]}`}>
@@ -64,7 +74,10 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
             </button>
           ))}
         </aside>
-        <div className="min-h-0 overflow-auto rounded-xl border border-slate-300 dark:border-slate-800">
+        <div
+          key={selected?.path}
+          className="min-h-0 overflow-auto rounded-xl border border-slate-300 dark:border-slate-800"
+        >
           {selected ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 px-3 py-2 text-xs dark:border-slate-800">
@@ -73,11 +86,7 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
                   {selected.aSize} B → {selected.bSize} B
                 </span>
               </div>
-              {selected.binary || (selected.aContent === null && selected.bContent === null) ? (
-                <p className="p-3 text-sm text-slate-500">二进制或过大文件，无法预览差异。</p>
-              ) : (
-                <LineDiff lines={lines} emptyLabel="文件内容一致" />
-              )}
+              <FilePreview diff={diff} file={selected} />
             </>
           ) : (
             <p className="p-3 text-sm text-slate-500">没有可比较的文件</p>
@@ -86,4 +95,33 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
       </div>
     </Modal>
   )
+}
+
+function FilePreview({ diff, file }: { diff: SkillDiff; file: SkillFileDiff }): React.ReactElement {
+  const [lines, setLines] = useState<TextDiffLine[] | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!file.previewable) return
+    let cancelled = false
+    const read = (id: string, digest: string | null): Promise<string> =>
+      digest ? window.aibench.skills.preview(id, diff.dirName, file.path, digest) : Promise.resolve('')
+    const left = read(diff.a.frameworkId, file.aDigest)
+    const right = file.status === 'same' ? left : read(diff.b.frameworkId, file.bDigest)
+    Promise.all([left, right])
+      .then(([before, after]) => {
+        if (!cancelled) setLines(diffLines(before, after))
+      })
+      .catch((reason) => {
+        if (!cancelled) setError(formatError(reason, '读取文件失败'))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [diff, file])
+
+  if (lines) return <LineDiff lines={lines} emptyLabel="空文件" />
+  let message = error || '正在读取文件…'
+  if (!file.previewable) message = '二进制或超过 2 MiB 的文件，仅显示比较结果。'
+  return <p className="p-3 text-sm text-slate-500">{message}</p>
 }

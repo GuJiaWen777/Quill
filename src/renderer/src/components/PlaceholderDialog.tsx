@@ -58,7 +58,7 @@ export default function PlaceholderDialog({
                 value={values[name] ?? ''}
                 onChange={(event) => update(name, event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  if (!event.nativeEvent.isComposing && event.key === 'Enter') {
                     event.preventDefault()
                     onConfirm(preview)
                   }

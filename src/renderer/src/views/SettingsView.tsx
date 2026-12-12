@@ -68,7 +68,7 @@ export default function SettingsView({ config, onSaved }: Props): React.ReactEle
   const removeFramework = (id: string): void => {
     setDraft({
       ...draft,
-      frameworks: draft.frameworks.filter((f) => !f.builtIn && f.id !== id)
+      frameworks: draft.frameworks.filter((f) => f.builtIn || f.id !== id)
     })
   }
 

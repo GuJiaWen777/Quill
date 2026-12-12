@@ -1,0 +1,36 @@
+[package]
+name = "aibench-lite"
+version = "1.0.1"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+chrono = "0.4"
+uuid = {version="1",features= ["v4"] }
+sha2 = "0.10"
+walkdir = "2"
+tempfile = "3"
+zip = {version="4",default-features=false,features= ["deflate"] }
+rfd = "0.15"
+ureq = {version="2", default-features=false, features= ["native-tls"] }
+native-tls = "0.2"
+notify = "8"
+
+[profile.release]
+opt-level = "s"
+strip = true
+panic = "abort"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

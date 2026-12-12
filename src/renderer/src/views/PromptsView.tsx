@@ -6,15 +6,11 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
 import PlaceholderDialog from '../components/PlaceholderDialog'
 import RevisionHistory from '../components/RevisionHistory'
-import { SearchIcon } from '../components/icons'
+import { examples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
+import { PromptIcon, SearchIcon } from '../components/icons'
 import { showError } from '../lib/errors'
 
-type CategorySelection = 'all' | 'uncategorized' | string
-
-function promptPreview(body: string): string {
-  const preview = body.replace(/\s+/g, ' ').trim()
-  return preview || '空白 Prompt'
-}
+type CopyTarget = { prompt: PromptChoice; placeholders: string[] }
 
 function formatUpdatedAt(value: string): string {
   return new Date(value).toLocaleString('zh-CN', {
@@ -29,15 +25,17 @@ export default function PromptsView(): React.ReactElement {
   const [prompts, setPrompts] = useState<PromptItem[]>([])
   const [categories, setCategories] = useState<PromptCategory[]>([])
   const [search, setSearch] = useState('')
-  const [activeCategory, setActiveCategory] = useState<CategorySelection>('all')
+  const [source, setSource] = useState<'mine' | 'examples' | null>(null)
+  const [activeCategory, setActiveCategory] = useState('')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [draft, setDraft] = useState<PromptItem | null>(null)
   const [baseline, setBaseline] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [copyPlaceholders, setCopyPlaceholders] = useState<string[] | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copyTarget, setCopyTarget] = useState<CopyTarget | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const copyTimer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -48,25 +46,31 @@ export default function PromptsView(): React.ReactElement {
 
   const loadList = useCallback(async () => {
     const [list, nextCategories] = await Promise.all([
-      window.aibench.prompts.list(search),
+      window.aibench.prompts.list(),
       window.aibench.prompts.listCategories()
     ])
     setPrompts(list)
     setCategories(nextCategories)
-    return list
-  }, [search])
+    setStatus('ready')
+  }, [])
 
-  useEffect(() => {
-    void loadList().catch((error) => showError(error, '读取 Prompt 失败'))
+  const refresh = useCallback(() => {
+    setStatus('loading')
+    void loadList().catch(() => setStatus('error'))
   }, [loadList])
 
+  useEffect(refresh, [refresh])
+
+  const showingExamples = source === 'examples' || (source === null && prompts.length === 0)
   const visiblePrompts = useMemo(() => {
-    if (activeCategory === 'all') return prompts
-    if (activeCategory === 'uncategorized') {
-      return prompts.filter((prompt) => prompt.tags.length === 0)
-    }
-    return prompts.filter((prompt) => prompt.tags.includes(activeCategory))
-  }, [activeCategory, prompts])
+    if (showingExamples) return searchChoices(examples, search)
+    const items = activeCategory === ''
+      ? prompts
+      : prompts.filter((prompt) => activeCategory === '-'
+          ? prompt.tags.length === 0
+          : prompt.tags.includes(activeCategory.slice(1)))
+    return searchChoices(items, search)
+  }, [showingExamples, activeCategory, prompts, search])
 
   const uncategorizedCount = prompts.filter((prompt) => prompt.tags.length === 0).length
   const categoryNames = categories.map((category) => category.name)
@@ -76,7 +80,7 @@ export default function PromptsView(): React.ReactElement {
     setBaseline(JSON.stringify(prompt))
     setTagInput('')
     setHistoryOpen(false)
-    setCopyPlaceholders(null)
+    setCopyTarget(null)
   }
 
   const draftPlaceholders = useMemo(
@@ -90,27 +94,18 @@ export default function PromptsView(): React.ReactElement {
   const closeEditor = (): void => {
     if (isDirty && !confirm('有未保存的修改，确定关闭吗？')) return
     setHistoryOpen(false)
-    setCopyPlaceholders(null)
+    setCopyTarget(null)
     setDraft(null)
   }
 
-  const openFromCard = (prompt: PromptItem): void => {
-    if (draft && draft.id !== prompt.id && isDirty && !confirm('当前 Prompt 有未保存的修改，确定切换吗？')) {
-      return
-    }
-    openEditor(prompt)
-  }
-
-  const createNew = (): void => {
-    const tags =
-      activeCategory !== 'all' && activeCategory !== 'uncategorized' ? [activeCategory] : []
-    if (search) setSearch('')
+  const createNew = (example?: PromptChoice): void => {
+    const tag = showingExamples ? '' : activeCategory.slice(1)
     const now = new Date().toISOString()
     openEditor({
       id: '',
-      title: '新 Prompt',
-      body: '',
-      tags,
+      title: example?.title ?? '新 Prompt',
+      body: example?.body ?? '',
+      tags: example?.tags ?? (tag ? [tag] : []),
       createdAt: now,
       updatedAt: now
     })
@@ -125,6 +120,11 @@ export default function PromptsView(): React.ReactElement {
         : await window.aibench.prompts.create(draft.title, draft.body, tags)
       setTagInput('')
       await loadList()
+      if (!draft.id) {
+        setSource('mine')
+        setActiveCategory('')
+        setSearch('')
+      }
       openEditor(saved)
       return saved
     } catch (error) {
@@ -145,25 +145,22 @@ export default function PromptsView(): React.ReactElement {
     setDraft({ ...draft, tags: draft.tags.filter((item) => item !== tag) })
   }
 
-  const copyText = async (text: string): Promise<void> => {
+  const copyText = async (id: string, text: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopied(true)
+      setCopyTarget(null)
+      setCopiedId(id)
       if (copyTimer.current) window.clearTimeout(copyTimer.current)
-      copyTimer.current = window.setTimeout(() => setCopied(false), 1500)
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 1500)
     } catch (error) {
       showError(error, '复制失败')
     }
   }
 
-  const copyDraft = async (): Promise<void> => {
-    if (!draft) return
-    const placeholders = extractPlaceholders(draft.body)
-    if (placeholders.length === 0) {
-      await copyText(draft.body)
-      return
-    }
-    setCopyPlaceholders(placeholders)
+  const copyPrompt = (prompt: PromptChoice): void => {
+    const placeholders = extractPlaceholders(prompt.body)
+    if (placeholders.length) setCopyTarget({ prompt, placeholders })
+    else void copyText(prompt.id, prompt.body)
   }
 
   const exportOne = async (): Promise<void> => {
@@ -212,7 +209,7 @@ export default function PromptsView(): React.ReactElement {
     try {
       const next = await window.aibench.prompts.renameCategory(oldName, newName)
       setCategories(next)
-      if (activeCategory === oldName) setActiveCategory(newName)
+      if (activeCategory === '#' + oldName) setActiveCategory('#' + newName)
       await loadList()
     } catch (error) {
       showError(error, '重命名分类失败')
@@ -223,7 +220,7 @@ export default function PromptsView(): React.ReactElement {
     try {
       const next = await window.aibench.prompts.deleteCategory(name)
       setCategories(next)
-      if (activeCategory === name) setActiveCategory('all')
+      if (activeCategory === '#' + name) setActiveCategory('')
       await loadList()
     } catch (error) {
       showError(error, '删除分类失败')
@@ -231,130 +228,117 @@ export default function PromptsView(): React.ReactElement {
   }
 
   return (
-    <div className="page-shell">
+    <div className="page-shell prompt-library">
       <header className="command-header">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="command-title">Prompts</h2>
-            <p className="command-subtitle">按分类浏览、复制和编辑 Prompt</p>
+            <p className="command-subtitle">在任意应用里，单击系统托盘的 AIBench 图标即可选取并复制。</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="btn-secondary" onClick={() => void exportAll()}>
-              导出全部
-            </button>
-            <button
-              type="button"
-              className="btn-primary"
-              data-testid="prompt-new"
-              onClick={createNew}
-            >
-              新建 Prompt
+          <div className="flex items-center gap-2">
+            {prompts.length > 0 && (
+              <button type="button" className="btn-ghost" onClick={() => void exportAll()}>
+                导出全部
+              </button>
+            )}
+            <button type="button" className="btn-primary" data-testid="prompt-new" onClick={() => createNew()}>
+              <PromptIcon name="plus" /> 新建 Prompt
             </button>
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <div className="search-field w-full max-w-[320px]">
-            <SearchIcon className="h-[15px] w-[15px]" />
+        <div className="prompt-tools">
+          <div className="prompt-sources" aria-label="Prompt 来源" role="group">
+            <button type="button" aria-pressed={!showingExamples} onClick={() => setSource('mine')}>
+              我的 Prompt <span>{prompts.length}</span>
+            </button>
+            <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>
+              示例 <span>{examples.length}</span>
+            </button>
+          </div>
+          <div className="search-field">
+            <SearchIcon />
             <input
               className="input"
-              placeholder="搜索标题、正文、分类…"
+              type="search"
+              aria-label="搜索 Prompt"
+              placeholder="搜索标题、正文或分类"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-
-          <div className="flex flex-wrap items-center gap-0.5">
-            <button
-              type="button"
-              className={activeCategory === 'all' ? 'filter-pill filter-pill-active' : 'filter-pill'}
-              onClick={() => setActiveCategory('all')}
-            >
-              全部
-              <span className="filter-pill-count">{prompts.length}</span>
-            </button>
-            <button
-              type="button"
-              className={
-                activeCategory === 'uncategorized' ? 'filter-pill filter-pill-active' : 'filter-pill'
-              }
-              onClick={() => setActiveCategory('uncategorized')}
-            >
-              未分类
-              <span className="filter-pill-count">{uncategorizedCount}</span>
-            </button>
-            {categories.map((category) => (
-              <button
-                key={category.name}
-                type="button"
-                className={
-                  activeCategory === category.name ? 'filter-pill filter-pill-active' : 'filter-pill'
-                }
-                onClick={() => setActiveCategory(category.name)}
-              >
-                {category.name}
-                <span className="filter-pill-count">{category.promptCount}</span>
+          {!showingExamples && (
+            <>
+              <select className="input" aria-label="筛选分类" value={activeCategory}
+                onChange={(event) => setActiveCategory(event.target.value)}>
+                <option value="">全部分类</option>
+                <option value="-">未分类 ({uncategorizedCount})</option>
+                {categories.map(({ name, promptCount }) => (
+                  <option key={name} value={'#' + name}>{name} ({promptCount})</option>
+                ))}
+              </select>
+              <button type="button" className="btn-ghost" onClick={() => setManageCategoriesOpen(true)}>
+                管理分类
               </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className="btn-ghost ml-auto"
-            onClick={() => setManageCategoriesOpen(true)}
-          >
-            管理分类
-          </button>
+            </>
+          )}
         </div>
       </header>
 
       <section className="content-scroll">
-        {visiblePrompts.length === 0 ? (
+        {status !== 'ready' ? (
+          <div className="empty-state" role="status">
+            {status === 'loading' ? '正在读取 Prompt…' : (
+              <button className="btn-secondary" onClick={refresh}>读取失败，点击重试</button>
+            )}
+          </div>
+        ) : visiblePrompts.length === 0 ? (
           <div className="empty-state">
-            <p className="empty-state-title">暂无 Prompt</p>
-            <p className="text-[13px]">新建一个 Prompt 后会以卡片显示在这里</p>
+            {search.trim() || (activeCategory && !showingExamples) ? (
+              <>
+                <p className="empty-state-title">没有匹配的 Prompt</p>
+                <button className="btn-secondary" onClick={() => { setSearch(''); setActiveCategory('') }}>
+                  清除筛选
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="empty-state-title">还没有保存过 Prompt</p>
+                <button className="btn-secondary" onClick={() => setSource('examples')}>从示例开始</button>
+              </>
+            )}
           </div>
         ) : (
-          <div className="work-grid">
-            {visiblePrompts.map((prompt) => (
-              <article
-                key={prompt.id}
-                role="button"
-                tabIndex={0}
-                className="card card-interactive group relative flex min-h-[176px] flex-col"
-                title="打开 Prompt 详情"
-                onClick={() => openFromCard(prompt)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    openFromCard(prompt)
-                  }
-                }}
-              >
-                <div>
-                  <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-slate-950 dark:text-white">
-                    {prompt.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    更新于 {formatUpdatedAt(prompt.updatedAt)}
-                  </p>
-                </div>
-                <p className="mt-3 line-clamp-4 flex-1 whitespace-pre-wrap text-[13px] leading-6 text-slate-600 dark:text-slate-400">
-                  {promptPreview(prompt.body)}
-                </p>
-                <div className="mt-auto flex flex-wrap gap-1 pt-4">
-                  {prompt.tags.length === 0 ? (
-                    <span className="tag tag-muted">未分类</span>
-                  ) : (
-                    prompt.tags.map((tag) => (
-                      <span key={tag} className="tag">
-                        {tag}
+          <div className="prompt-list">
+            {visiblePrompts.map((prompt) => {
+              const copied = copiedId === prompt.id
+              return (
+                <article key={prompt.id} className="prompt-row">
+                  <button
+                    type="button"
+                    className="prompt-edit"
+                    title={showingExamples ? '编辑并另存为我的 Prompt' : '编辑 Prompt'}
+                    onClick={() => prompt.updatedAt === undefined ? createNew(prompt) : openEditor(prompt)}
+                  >
+                    <PromptIcon name={showingExamples ? prompt.id : 'prompt'} className="prompt-symbol" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-3">
+                        <strong className="truncate">{prompt.title}</strong>
+                        {prompt.tags.length > 0 && <span className="prompt-labels truncate">{prompt.tags.join(' · ')}</span>}
                       </span>
-                    ))
+                      <span className="prompt-excerpt truncate">{promptPreview(prompt.body)}</span>
+                    </span>
+                  </button>
+                  {showingExamples && (
+                    <button type="button" className="btn-ghost" onClick={() => createNew(prompt)}>使用模板</button>
                   )}
-                </div>
-              </article>
-            ))}
+                  <button type="button" className="btn-secondary prompt-copy" data-copied={copied}
+                    aria-live="polite" onClick={() => copyPrompt(prompt)}>
+                    <PromptIcon name={copied ? 'check' : 'copy'} /> {copied ? '已复制' : '复制'}
+                  </button>
+                </article>
+              )
+            })}
           </div>
         )}
       </section>
@@ -375,8 +359,8 @@ export default function PromptsView(): React.ReactElement {
                   历史
                 </button>
               )}
-              <button type="button" className="btn-secondary" onClick={() => void copyDraft()}>
-                {copied ? '已复制' : '复制'}
+              <button type="button" className="btn-secondary" onClick={() => copyPrompt(draft)}>
+                {copiedId === draft.id ? '已复制' : '复制'}
               </button>
             </>
           }
@@ -500,15 +484,13 @@ export default function PromptsView(): React.ReactElement {
         </Modal>
       )}
 
-      {copyPlaceholders && draft && (
+      {copyTarget && (
         <PlaceholderDialog
-          placeholders={copyPlaceholders}
-          body={draft.body}
-          onClose={() => setCopyPlaceholders(null)}
-          onConfirm={(text) => {
-            void copyText(text)
-            setCopyPlaceholders(null)
-          }}
+          key={copyTarget.prompt.id}
+          placeholders={copyTarget.placeholders}
+          body={copyTarget.prompt.body}
+          onClose={() => setCopyTarget(null)}
+          onConfirm={(text) => void copyText(copyTarget.prompt.id, text)}
         />
       )}
 

@@ -31,7 +31,6 @@ export interface SkillItem {
 
 export interface SkillDetail extends SkillItem {
   body: string
-  contentHash: string
 }
 
 export interface SkillCopy {
@@ -48,9 +47,9 @@ export type SkillFileStatus = 'same' | 'modified' | 'onlyA' | 'onlyB'
 export interface SkillFileDiff {
   path: string
   status: SkillFileStatus
-  binary: boolean
-  aContent: string | null
-  bContent: string | null
+  previewable: boolean
+  aDigest: string | null
+  bDigest: string | null
   aSize: number
   bSize: number
 }
@@ -266,6 +265,7 @@ export interface AibenchApi {
     remove: (frameworkId: string, dirName: string) => Promise<void>
     copies: (dirName: string) => Promise<SkillCopy[]>
     diff: (dirName: string, a: string, b: string) => Promise<SkillDiff>
+    preview: (frameworkId: string, dirName: string, file: string, digest: string) => Promise<string>
     sync: (source: string, dirName: string, targets: string[]) => Promise<InstallResult>
     onChanged: (callback: () => void) => () => void
   }
@@ -318,6 +318,7 @@ export interface AibenchApi {
     relaunch: () => Promise<void>
   }
   quick: {
+    show: () => Promise<void>
     hide: () => Promise<void>
     onOpened: (callback: () => void) => () => void
   }

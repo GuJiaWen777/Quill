@@ -38,6 +38,7 @@ const api: AibenchApi = {
     remove: (frameworkId, dirName) => invoke('skills:remove', frameworkId, dirName),
     copies: (dirName) => invoke('skills:copies', dirName),
     diff: (dirName, a, b) => invoke('skills:diff', dirName, a, b),
+    preview: (id, dirName, file, digest) => invoke('skills:preview', id, dirName, file, digest),
     sync: (source, dirName, targets) => invoke('skills:sync', source, dirName, targets),
     onChanged: (callback) => subscribe('skills:changed', callback)
   },
@@ -83,6 +84,7 @@ const api: AibenchApi = {
     relaunch: () => invoke('app:relaunch')
   },
   quick: {
+    show: () => invoke('quick:show'),
     hide: () => invoke('quick:hide'),
     onOpened: (callback) => subscribe('quick:opened', callback)
   },

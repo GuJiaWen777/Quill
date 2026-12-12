@@ -40,7 +40,7 @@ export function createFixture(): E2eFixture {
 
   const frameworks: Record<string, string> = {}
   for (const framework of BUILT_IN_FRAMEWORKS) {
-    frameworks[framework.id] = path.join(dataDir, 'frameworks', framework.id, 'skills')
+    frameworks[framework.id] = path.join(dataDir, 'frameworks', '.' + framework.id, 'skills')
     fs.mkdirSync(frameworks[framework.id], { recursive: true })
   }
 
@@ -100,13 +100,13 @@ export interface LaunchedApp {
 }
 
 export async function launchApp(fixture: E2eFixture): Promise<LaunchedApp> {
+  // Electron-based terminal hosts can force child processes into Node mode.
+  const env: Record<string, string> = { ...process.env, AIBENCH_USER_DATA: fixture.dataDir }
+  delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({
     args: [projectRoot],
     cwd: projectRoot,
-    env: {
-      ...(process.env as Record<string, string>),
-      AIBENCH_USER_DATA: fixture.dataDir
-    }
+    env
   })
   const page = await findMainWindow(app)
   // Native alert/confirm would block the renderer; tests assert on DOM state.

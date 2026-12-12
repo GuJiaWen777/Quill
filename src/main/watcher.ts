@@ -1,3 +1,4 @@
+import path from 'node:path'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { BrowserWindow } from 'electron'
 import { listFrameworkPaths } from './skill-service'
@@ -19,22 +20,16 @@ export function startSkillWatcher(): void {
   if (paths.length === 0) return
   watcher = chokidar.watch(paths, {
     ignoreInitial: true,
-    depth: 4,
-    ignored: /(^|[/\\])\../
+    // Framework roots themselves often live under .agents, .claude, etc.
+    // Only <root>/<skill>/SKILL.md contributes to the list.
+    depth: 1,
+    ignored: (file, stat) => !!stat?.isFile() && path.basename(file).toLowerCase() !== 'skill.md'
   })
-  const scheduleNotify = (): void => {
-    if (notifyTimer) clearTimeout(notifyTimer)
-    notifyTimer = setTimeout(() => {
-      notifyTimer = null
-      sendSkillsChanged()
-    }, NOTIFY_DELAY_MS)
-  }
   watcher
-    .on('add', scheduleNotify)
-    .on('change', scheduleNotify)
-    .on('unlink', scheduleNotify)
-    .on('addDir', scheduleNotify)
-    .on('unlinkDir', scheduleNotify)
+    .on('add', notifySkillsChanged)
+    .on('change', notifySkillsChanged)
+    .on('unlink', notifySkillsChanged)
+    .on('unlinkDir', notifySkillsChanged)
 }
 
 function stopSkillWatcher(): void {
@@ -51,5 +46,10 @@ export function restartSkillWatcher(): void {
 }
 
 export function notifySkillsChanged(): void {
-  sendSkillsChanged()
+  // A single save can arrive through IPC and several filesystem events.
+  if (notifyTimer) clearTimeout(notifyTimer)
+  notifyTimer = setTimeout(() => {
+    notifyTimer = null
+    sendSkillsChanged()
+  }, NOTIFY_DELAY_MS)
 }

@@ -1,0 +1,14 @@
+{
+  "extends":"../tsconfig.web.json",
+  "compilerOptions":{
+    "baseUrl":".",
+    "paths":{
+      "@shared/*":["../src/shared/*"],
+      "react":["node_modules/@types/react/index.d.ts"],
+      "react/*":["node_modules/@types/react/*"],
+      "react-dom/*":["node_modules/@types/react-dom/*"]
+    },
+    "types":["vite/client"]
+  },
+  "include":["main.ts","../src/renderer/src/**/*.tsx","../src/shared/**/*.ts"]
+}

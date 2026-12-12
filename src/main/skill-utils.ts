@@ -1,4 +1,3 @@
-import crypto from 'node:crypto'
 import fs from 'fs'
 import path from 'path'
 import matter from 'gray-matter'
@@ -95,38 +94,6 @@ export function readSkillFromDir(skillDir: string): SkillDirContent | null {
     parseError: parsed.parseError,
     modifiedAt: stat.mtime.toISOString()
   }
-}
-
-const MAX_HASH_FILES = 1000
-
-function collectFiles(dir: string, base: string, out: string[]): string[] {
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return out
-  }
-  for (const entry of entries) {
-    if (out.length >= MAX_HASH_FILES) return out
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) collectFiles(full, base, out)
-    else if (entry.isFile()) out.push(path.relative(base, full))
-  }
-  return out
-}
-
-export function listSkillFiles(dir: string): string[] {
-  return collectFiles(dir, dir, []).sort()
-}
-
-/** Stable hash over every file's relative path and bytes, used to compare copies. */
-export function hashSkillDir(dir: string): string {
-  const digest = crypto.createHash('sha256')
-  for (const relative of listSkillFiles(dir)) {
-    digest.update(relative)
-    digest.update(fs.readFileSync(path.join(dir, relative)))
-  }
-  return digest.digest('hex')
 }
 
 export function slugify(title: string): string {

@@ -15,10 +15,28 @@ function fullReplace(before: string[], after: string[]): TextDiffLine[] {
 }
 
 export function diffLines(before: string, after: string): TextDiffLine[] {
-  if (before === after) return before.split('\n').map((text) => ({ type: 'same', text }))
+  const a = before === '' ? [] : before.split('\n')
+  if (before === after) return a.map((text) => ({ type: 'same', text }))
+  const b = after === '' ? [] : after.split('\n')
+  let start = 0
+  while (start < a.length && a[start] === b[start]) start += 1
+  let endA = a.length
+  let endB = b.length
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA -= 1
+    endB -= 1
+  }
 
-  const a = before.split('\n')
-  const b = after.split('\n')
+  // Apply the quadratic work limit to the edited region, not the full document.
+  return [
+    ...a.slice(0, start).map((text) => ({ type: 'same' as const, text })),
+    ...diffMiddle(a.slice(start, endA), b.slice(start, endB)),
+    ...a.slice(endA).map((text) => ({ type: 'same' as const, text }))
+  ]
+}
+
+function diffMiddle(a: string[], b: string[]): TextDiffLine[] {
+  if (!a.length || !b.length) return fullReplace(a, b)
   if (a.length > MAX_LINES || b.length > MAX_LINES || a.length * b.length > MAX_CELLS) {
     return fullReplace(a, b)
   }

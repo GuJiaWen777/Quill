@@ -1,0 +1,305 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod data;
+mod health;
+mod packages;
+mod skills;
+#[cfg(test)]
+mod tests;
+
+use anyhow::{bail, Context, Result};
+use data::{text, Config};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use serde_json::{json, Value};
+use std::{
+    env,
+    path::PathBuf,
+    sync::{Mutex, RwLock},
+};
+use tauri::{
+    menu::MenuBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+struct State {
+    root: PathBuf,
+    watcher: Mutex<Option<RecommendedWatcher>>,
+    staging: packages::Staging,
+    data_lock: RwLock<()>,
+}
+
+fn watch(app: &AppHandle, cfg: &Config) -> Result<()> {
+    let state = app.state::<State>();
+    let mut current = state.watcher.lock().unwrap();
+    if app.get_webview_window("main").is_none() {
+        *current = None;
+        return Ok(());
+    }
+    let handle = app.clone();
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if let Ok(e) = event {
+            if !e.kind.is_access()
+                && (e.kind.is_remove()
+                    || e.paths.iter().any(|p| {
+                        p.is_dir()
+                            || p.file_name().is_some_and(|s| {
+                                s.to_string_lossy().eq_ignore_ascii_case("SKILL.md")
+                            })
+                    }))
+            {
+                let _ = handle.emit("skills:changed", ());
+            }
+        }
+    })?;
+    for fw in &cfg.frameworks {
+        if fw.path.is_dir() {
+            let _ = watcher.watch(&fw.path, RecursiveMode::Recursive);
+        }
+    }
+    *current = Some(watcher);
+    Ok(())
+}
+
+// WebView2 creation must be initiated outside synchronous menu and hotkey callbacks.
+fn schedule_window(app: &AppHandle, open: fn(&AppHandle) -> tauri::Result<()>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = open(&app) {
+            eprintln!("打开窗口失败: {error}");
+        }
+    });
+}
+
+fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("main") {
+        w.unminimize()?;
+        w.show()?;
+        w.set_focus()?;
+    } else {
+        WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+        if let Ok(cfg) = Config::load(&app.state::<State>().root) {
+            let _ = watch(app, &cfg);
+        }
+    }
+    Ok(())
+}
+
+fn quick(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("quick") {
+        return w.destroy();
+    }
+    WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("index.html?quick=1".into()))
+        .title("快速复制 Prompt")
+        .inner_size(680., 460.)
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .center()
+        .focused(true)
+        .build()?;
+    Ok(())
+}
+
+fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
+    let state = app.state::<State>();
+    let root = &state.root;
+    match ch {
+        "app:relaunch" => app.restart(),
+        "quick:show" => {
+            quick(app)?;
+            return Ok(Value::Null);
+        }
+        "quick:hide" => {
+            if let Some(w) = app.get_webview_window("quick") {
+                w.destroy()?;
+            }
+            return Ok(Value::Null);
+        }
+        "shell:pickDirectory" => return Ok(json!(rfd::FileDialog::new().pick_folder())),
+        "shell:pickFile" | "backup:pick" => {
+            return Ok(json!(rfd::FileDialog::new()
+                .add_filter("Zip", &["zip"])
+                .pick_file()))
+        }
+        _ => {}
+    }
+    // Keep snapshots and multi-file writes exclusive, but allow parallel reads.
+    let read_only = matches!(
+        ch,
+        "config:get"
+            | "backup:info"
+            | "backup:inspect"
+            | "skills:get"
+            | "skills:copies"
+            | "skills:list"
+            | "skills:preview"
+            | "skills:diff"
+            | "archive:list"
+            | "health:check"
+            | "prompts:list"
+            | "prompts:listCategories"
+            | "prompts:listRevisions"
+    );
+    let _write =
+        (!read_only && ch != "marketplace:inspectGithub").then(|| state.data_lock.write().unwrap());
+    let _read = read_only.then(|| state.data_lock.read().unwrap());
+    let mut cfg = Config::load(root)?;
+    let v = match ch {
+        "config:get" => return Ok(json!(cfg)),
+        "config:update" => {
+            let mut updated = json!(cfg);
+            for (k, v) in a[0].as_object().context("设置格式错误")? {
+                updated[k] = v.clone();
+            }
+            cfg = serde_json::from_value(updated)?;
+            cfg.save(root)?;
+            if a[0]["frameworks"].is_array() {
+                watch(app, &cfg)?;
+            }
+            app.emit("theme:changed", ())?;
+            json!(cfg)
+        }
+        "health:check" => health::scan(root, &cfg, None)?,
+        "health:fix" => health::scan(root, &cfg, Some(text(&a[0])?))?,
+        _ if ch.starts_with("prompts:") => data::prompts(root, &cfg, ch, a)?,
+        _ if ch.starts_with("skills:") || ch.starts_with("archive:") => {
+            skills::handle(&cfg, ch, a)?
+        }
+        _ if ch.starts_with("marketplace:") => packages::github(&cfg, &state.staging, ch, a)?,
+        _ if ch.starts_with("backup:") => packages::handle(root, &cfg, ch, a)?,
+        _ => bail!("未知命令"),
+    };
+    if ch == "backup:restore" {
+        app.emit("theme:changed", ())?;
+    }
+    if matches!(
+        ch,
+        "backup:restore"
+            | "health:fix"
+            | "skills:create"
+            | "skills:installFromZip"
+            | "skills:installFromPath"
+            | "archive:restore"
+            | "marketplace:installGithub"
+            | "skills:sync"
+    ) {
+        watch(app, &Config::load(root)?)?;
+    }
+    if matches!(
+        ch,
+        "skills:update" | "skills:remove" | "skills:create" | "backup:restore" | "health:fix"
+    ) || v["installed"].is_array()
+    {
+        app.emit("skills:changed", ())?;
+    }
+    Ok(v)
+}
+
+#[tauri::command]
+async fn request(app: AppHandle, channel: String, args: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        dispatch(&app, &channel, &args).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn main() {
+    let start_quick = env::args_os().skip(1).any(|arg| arg == "--quick");
+    let mut context = tauri::generate_context!();
+    if start_quick {
+        context.config_mut().app.windows[0].create = false;
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().skip(1).any(|arg| arg == "--quick") {
+                schedule_window(app, quick);
+            } else {
+                schedule_window(app, open_main);
+            }
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        schedule_window(app, quick);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![request])
+        .setup(move |app| {
+            let root = env::var_os("AIBENCH_USER_DATA")
+                .map(PathBuf::from)
+                .unwrap_or(app.path().data_dir()?.join("AIBench Lite"));
+            let cfg = Config::load(&root)?;
+            data::db(&root)?;
+            app.manage(State {
+                root,
+                watcher: Mutex::new(None),
+                staging: Mutex::new(None),
+                data_lock: RwLock::new(()),
+            });
+            watch(app.handle(), &cfg)?;
+            let menu = MenuBuilder::new(app)
+                .text("open", "打开 AIBench Lite")
+                .text("quick", "快速复制 Prompt")
+                .separator()
+                .text("quit", "退出")
+                .build()?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().context("缺少应用图标")?.clone())
+                .tooltip("AIBench Lite · 左键快速复制，右键打开菜单")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => {
+                        schedule_window(app, open_main);
+                    }
+                    "quick" => {
+                        schedule_window(app, quick);
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if matches!(
+                        event,
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        }
+                    ) {
+                        schedule_window(tray.app_handle(), quick);
+                    }
+                })
+                .build(app)?;
+            let _ = app.global_shortcut().register("Control+Shift+Space");
+            if start_quick {
+                schedule_window(app.handle(), quick);
+            }
+            Ok(())
+        })
+        .on_window_event(|win, event| {
+            if win.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                *win.state::<State>().watcher.lock().unwrap() = None;
+            }
+            if win.label() == "quick" && matches!(event, WindowEvent::Focused(false)) {
+                let _ = win.destroy();
+            }
+        })
+        .build(context)
+        .expect("无法启动 AIBench Lite")
+        .run(|_, event| {
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        });
+}

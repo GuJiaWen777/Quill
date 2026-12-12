@@ -1,0 +1,33 @@
+{
+  "name": "aibench-lite",
+  "private": true,
+  "version": "1.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools.mjs dev",
+    "preview": "node tools.mjs preview",
+    "build": "node tools.mjs build",
+    "web": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node tools.mjs test",
+    "smoke": "node --test smoke.test.mjs",
+    "bundle": "node tools.mjs bundle"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.4.1",
+    "vite": "^6.3.3",
+    "typescript": "~5.8.3",
+    "tailwindcss": "^3.4.17",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.3",
+    "playwright-core": "^1.65.1"
+  }
+}

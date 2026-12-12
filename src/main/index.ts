@@ -27,6 +27,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     title: 'AIBench',
+    autoHideMenuBar: true,
     icon: path.join(app.getAppPath(), 'resources', 'tray.png'),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.mjs'),

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppConfig,
   CreateSkillInput,
@@ -26,7 +26,10 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [editSkill, setEditSkill] = useState<SkillDetail | null>(null)
+  const requestId = useRef(0)
   const [copies, setCopies] = useState<SkillCopy[]>([])
+  const [comparing, setComparing] = useState(false)
+  const [copyError, setCopyError] = useState(false)
   const [diff, setDiff] = useState<SkillDiff | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [githubOpen, setGithubOpen] = useState(false)
@@ -34,21 +37,18 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   const [removeTarget, setRemoveTarget] = useState<SkillItem | null>(null)
   const [dragOver, setDragOver] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const listRequest = useRef(0)
+  const load = useCallback(async (background = false) => {
+    const id = ++listRequest.current
+    if (!background) setLoading(true)
     try {
-      if (frameworkId === 'all') {
-        const lists = await Promise.all(
-          config.frameworks.map((framework) => window.aibench.skills.list(framework.id))
-        )
-        setSkills(lists.flat())
-      } else {
-        setSkills(await window.aibench.skills.list(frameworkId))
-      }
+      const ids = frameworkId === 'all' ? config.frameworks.map((fw) => fw.id) : [frameworkId]
+      const lists = await Promise.all(ids.map((id) => window.aibench.skills.list(id)))
+      if (id === listRequest.current) setSkills(lists.flat())
     } catch (error) {
-      showError(error, '读取 Skill 列表失败')
+      if (id === listRequest.current) showError(error, '读取 Skill 列表失败')
     } finally {
-      setLoading(false)
+      if (id === listRequest.current) setLoading(false)
     }
   }, [config.frameworks, frameworkId])
 
@@ -58,12 +58,12 @@ export default function SkillsView({ config }: Props): React.ReactElement {
 
   useEffect(() => {
     return window.aibench.skills.onChanged(() => {
-      void load()
+      void load(true)
     })
   }, [load])
 
+  const q = search.trim().toLowerCase()
   const filtered = skills.filter((s) => {
-    const q = search.trim().toLowerCase()
     if (!q) return true
     return (
       s.dirName.toLowerCase().includes(q) ||
@@ -73,38 +73,52 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   })
 
   const closeSkill = (): void => {
+    requestId.current += 1
     setEditSkill(null)
+    setComparing(false)
     setCopies([])
     setDiff(null)
   }
 
   const refreshCopies = async (dirName: string): Promise<void> => {
+    const id = ++requestId.current
+    setComparing(true)
+    setCopyError(false)
     try {
-      setCopies(await window.aibench.skills.copies(dirName))
+      const result = await window.aibench.skills.copies(dirName)
+      if (id === requestId.current) setCopies(result)
     } catch (error) {
+      if (id !== requestId.current) return
+      setCopies([])
+      setCopyError(true)
       showError(error, '读取 Framework 副本失败')
+    } finally {
+      if (id === requestId.current) setComparing(false)
     }
   }
 
   const openSkill = async (item: SkillItem): Promise<void> => {
+    const id = ++requestId.current
     try {
       const detail = await window.aibench.skills.get(item.frameworkId, item.dirName)
-      if (!detail) return
+      if (!detail || id !== requestId.current) return
       setEditSkill(detail)
       setDiff(null)
       await refreshCopies(detail.dirName)
     } catch (error) {
-      showError(error, '打开 Skill 失败')
+      if (id === requestId.current) showError(error, '打开 Skill 失败')
     }
   }
 
   const syncCopies = async (targetIds: string[]): Promise<void> => {
-    if (!editSkill || targetIds.length === 0) return
+    if (!editSkill || targetIds.length === 0 || comparing) return
+    const id = requestId.current
+    setComparing(true)
     try {
       await window.aibench.skills.sync(editSkill.frameworkId, editSkill.dirName, targetIds)
-      await refreshCopies(editSkill.dirName)
-      await load()
+      if (id === requestId.current) await refreshCopies(editSkill.dirName)
     } catch (error) {
+      if (id === requestId.current) setComparing(false)
       showError(error, '同步 Skill 失败')
     }
   }
@@ -117,26 +131,25 @@ export default function SkillsView({ config }: Props): React.ReactElement {
   }
 
   const openDiff = async (copy: SkillCopy): Promise<void> => {
-    if (!editSkill) return
+    if (!editSkill || comparing) return
+    const id = requestId.current
+    setComparing(true)
     try {
-      setDiff(
-        await window.aibench.skills.diff(
-          editSkill.dirName,
-          editSkill.frameworkId,
-          copy.frameworkId
-        )
+      const result = await window.aibench.skills.diff(
+        editSkill.dirName,
+        editSkill.frameworkId,
+        copy.frameworkId
       )
+      if (id === requestId.current) setDiff(result)
     } catch (error) {
-      showError(error, '读取差异失败')
+      if (id === requestId.current) showError(error, '读取差异失败')
+    } finally {
+      if (id === requestId.current) setComparing(false)
     }
   }
 
   const syncAllDiffering = async (): Promise<void> => {
-    if (!editSkill) return
-    const targets = copies
-      .filter((copy) => copy.frameworkId !== editSkill.frameworkId)
-      .filter((copy) => !copy.exists || copy.contentHash !== editSkill.contentHash)
-      .map((copy) => copy.frameworkId)
+    const targets = differingCopies.map((copy) => copy.frameworkId)
     if (targets.length === 0) return
     if (!confirm(`将当前版本同步到 ${targets.length} 个 Framework？已有副本会被覆盖。`)) return
     await syncCopies(targets)
@@ -163,8 +176,6 @@ export default function SkillsView({ config }: Props): React.ReactElement {
         if (confirmConflicts(result.conflicts)) {
           await installToCurrent(sourcePath, true, targetFrameworkId)
         }
-      } else {
-        await load()
       }
     } catch (error) {
       showError(error, '安装 Skill 失败')
@@ -186,7 +197,6 @@ export default function SkillsView({ config }: Props): React.ReactElement {
       if (result.conflicts.length > 0 && confirmConflicts(result.conflicts)) {
         await window.aibench.skills.installFromZip(zip, [targetFrameworkId], true)
       }
-      await load()
     } catch (error) {
       showError(error, '安装 Zip 失败')
     }
@@ -234,7 +244,6 @@ export default function SkillsView({ config }: Props): React.ReactElement {
       } else {
         await installToCurrent(filePath)
       }
-      await load()
     } catch (error) {
       showError(error, '安装 Skill 失败')
     }
@@ -251,7 +260,6 @@ export default function SkillsView({ config }: Props): React.ReactElement {
         body: editSkill.body
       })
       closeSkill()
-      await load()
     } catch (error) {
       showError(error, '保存 Skill 失败')
     }
@@ -262,18 +270,16 @@ export default function SkillsView({ config }: Props): React.ReactElement {
     try {
       await window.aibench.skills.remove(removeTarget.frameworkId, removeTarget.dirName)
       setRemoveTarget(null)
-      await load()
     } catch (error) {
       showError(error, '移到归档失败')
     }
   }
 
-  const otherCopies = editSkill
-    ? copies.filter((copy) => copy.frameworkId !== editSkill.frameworkId)
-    : []
-  const differingCopies = editSkill
-    ? otherCopies.filter((copy) => !copy.exists || copy.contentHash !== editSkill.contentHash)
-    : []
+  const source = copies.find((copy) => copy.frameworkId === editSkill?.frameworkId)
+  const otherCopies = copies.filter((copy) => copy !== source)
+  const isSame = (copy: SkillCopy): boolean =>
+    copy.contentHash != null && copy.contentHash === source?.contentHash
+  const differingCopies = otherCopies.filter((copy) => !isSame(copy))
 
   return (
     <div
@@ -499,10 +505,10 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                     其他 Framework 副本
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
-                    同一目录名在其他 Framework 中的安装情况
+                    对比和同步使用磁盘上已保存的内容
                   </div>
                 </div>
-                {differingCopies.length > 0 && (
+                {!comparing && source?.exists && differingCopies.length > 0 && (
                   <button
                     type="button"
                     className="btn-secondary"
@@ -513,11 +519,23 @@ export default function SkillsView({ config }: Props): React.ReactElement {
                 )}
               </div>
               <div className="mt-3 space-y-2">
-                {otherCopies.length === 0 ? (
+                {comparing ? (
+                  <p className="text-sm text-slate-500" role="status">正在比较副本…</p>
+                ) : copyError ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => void refreshCopies(editSkill.dirName)}
+                  >
+                    重新比较
+                  </button>
+                ) : !source?.exists ? (
+                  <p className="text-sm text-slate-500">当前 Skill 已移除，请重新打开。</p>
+                ) : otherCopies.length === 0 ? (
                   <p className="text-sm text-slate-500">没有其他 Framework。</p>
                 ) : (
                   otherCopies.map((copy) => {
-                    const same = copy.exists && copy.contentHash === editSkill.contentHash
+                    const same = isSame(copy)
                     return (
                       <div
                         key={copy.frameworkId}
@@ -582,10 +600,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
           config={config}
           defaultFrameworkId={frameworkId}
           onClose={() => setGithubOpen(false)}
-          onInstalled={() => {
-            setGithubOpen(false)
-            void load()
-          }}
+          onInstalled={() => setGithubOpen(false)}
         />
       )}
 
@@ -628,10 +643,7 @@ export default function SkillsView({ config }: Props): React.ReactElement {
         <CreateSkillModal
           frameworkId={frameworkId === 'all' ? config.frameworks[0]?.id ?? '' : frameworkId}
           onClose={() => setCreateOpen(false)}
-          onCreated={() => {
-            setCreateOpen(false)
-            void load()
-          }}
+          onCreated={() => setCreateOpen(false)}
         />
       )}
 

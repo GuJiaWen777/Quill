@@ -7,10 +7,10 @@ import {
   buildSkillMd,
   copyDir,
   findSkillRoots,
-  hashSkillDir,
   parseSkillMd,
   resolveSkillDir
 } from '../src/main/skill-utils.ts'
+import { diffSkillDirs, hashSkillDir, readSkillPreview } from '../src/main/skill-files.ts'
 import { diffLines } from '../src/shared/text-diff.ts'
 
 function withTempDir(run: (dir: string) => void): void {
@@ -151,4 +151,66 @@ test('diffLines handles identical text', () => {
     { type: 'same', text: 'same' },
     { type: 'same', text: 'file' }
   ])
+})
+
+test('comparison includes files past the marketplace preview limit', () => {
+  withTempDir((root) => {
+    const a = path.join(root, 'a')
+    const b = path.join(root, 'b')
+    fs.mkdirSync(a)
+    fs.mkdirSync(b)
+    for (let i = 0; i < 1000; i += 1) {
+      fs.writeFileSync(path.join(a, String(i)), '')
+      fs.writeFileSync(path.join(b, String(i)), '')
+    }
+    fs.writeFileSync(path.join(a, 'z.txt'), 'extra')
+    assert.notEqual(hashSkillDir(a), hashSkillDir(b))
+    const changes = diffSkillDirs(a, b).filter((file) => file.status !== 'same')
+    assert.deepEqual(changes.map((file) => [file.path, file.status]), [['z.txt', 'onlyA']])
+  })
+})
+
+test('comparison checks the last byte of large files without including previews', () => {
+  withTempDir((root) => {
+    const a = path.join(root, 'a')
+    const b = path.join(root, 'b')
+    fs.mkdirSync(a)
+    fs.mkdirSync(b)
+    const data = Buffer.alloc(2 * 1024 * 1024 + 1, 65)
+    fs.writeFileSync(path.join(a, 'asset'), data)
+    data[data.length - 1] = 66
+    fs.writeFileSync(path.join(b, 'asset'), data)
+    const [asset] = diffSkillDirs(a, b)
+    assert.equal(asset.status, 'modified')
+    assert.equal(asset.previewable, false)
+    assert.equal(asset.aSize, asset.bSize)
+    assert.notEqual(hashSkillDir(a), hashSkillDir(b))
+  })
+})
+
+test('preview checks its directory and the compared version', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aibench-preview-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const dir = path.join(root, 'skill')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'before')
+  fs.writeFileSync(path.join(root, 'other.txt'), 'before')
+  const [file] = diffSkillDirs(dir, dir)
+  assert.ok(file.aDigest)
+  assert.equal(await readSkillPreview(dir, file.path, file.aDigest), 'before')
+  await assert.rejects(readSkillPreview(dir, '../other.txt', file.aDigest), /INVALID_DIR_NAME/)
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'after')
+  await assert.rejects(readSkillPreview(dir, file.path, file.aDigest), /SKILL_FILE_CHANGED/)
+})
+
+test('diffLines keeps context for local edits in long documents', () => {
+  const original = Array.from({ length: 5000 }, (_, i) => String(i))
+  const edited = original.with(4500, 'edited')
+  const diff = diffLines(original.join('\n'), edited.join('\n'))
+  assert.deepEqual(diff.filter((line) => line.type !== 'same'), [
+    { type: 'del', text: '4500' },
+    { type: 'add', text: 'edited' }
+  ])
+  assert.deepEqual(diffLines('', 'added'), [{ type: 'add', text: 'added' }])
+  assert.deepEqual(diffLines('x\nx', 'x').map((line) => line.type), ['same', 'del'])
 })
