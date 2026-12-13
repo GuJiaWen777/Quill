@@ -5,3 +5,6 @@ release
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+.tools/
+src-tauri/target/
+src-tauri/gen/

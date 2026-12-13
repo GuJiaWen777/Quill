@@ -20,6 +20,7 @@ async function launch(dir, home, check) {
   }
   const env = { ...process.env, USERPROFILE: home,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port }
+  delete env.QUILL_USER_DATA
   delete env.AIBENCH_USER_DATA
   delete env.WEBVIEW2_USER_DATA_FOLDER
   const proc = spawn(path.join(dir, 'quill.exe'), [], { env, stdio: 'inherit' })
@@ -37,10 +38,10 @@ async function launch(dir, home, check) {
     await page.getByTestId('nav-settings').click({ timeout: 8000 })
     await page.getByText('便携版不会修改系统启动项。').waitFor({ timeout: 6000 })
     const root = path.join(dir, 'data')
-    const info = await page.evaluate(() => window.aibench.backup.info())
+    const info = await page.evaluate(() => window.quill.backup.info())
     assert.equal(info.dataDir, root)
     assert.equal(info.archivePath, path.join(root, 'archive'))
-    const cfg = await page.evaluate(() => window.aibench.config.get())
+    const cfg = await page.evaluate(() => window.quill.config.get())
     assert.equal(path.normalize(cfg.exportPath), path.join(root, 'exports', 'prompts'))
     assert.ok(cfg.frameworks.every(f => f.path.startsWith(home + path.sep)))
     assert.ok((await fs.readdir(path.join(root, 'webview'))).length > 0)
@@ -68,7 +69,7 @@ test('portable ZIP retains prompts and relocates data on a different Windows pro
   assert.ok(files.includes('portable.txt') && files.includes('quill.exe'))
   assert.ok(files.every(f => ['portable.txt', 'quill.exe', 'WebView2Loader.dll'].includes(f)))
   await launch(first, temp, async page => {
-    await page.evaluate(() => window.aibench.prompts.create('便携测试', '移动后的正文', []))
+    await page.evaluate(() => window.quill.prompts.create('便携测试', '移动后的正文', []))
   })
   // Windows may keep the WebView2 cache open briefly after exit.
   for (let i = 0; ; i++) {
@@ -78,9 +79,9 @@ test('portable ZIP retains prompts and relocates data on a different Windows pro
   const other = path.join(temp, 'another-profile')
   await fs.mkdir(other)
   await launch(second, other, async page => {
-    const prompts = await page.evaluate(() => window.aibench.prompts.list())
+    const prompts = await page.evaluate(() => window.quill.prompts.list())
     assert.equal(prompts[0].body, '移动后的正文')
-    const exported = await page.evaluate(() => window.aibench.prompts.exportAll())
+    const exported = await page.evaluate(() => window.quill.prompts.exportAll())
     assert.ok(exported[0].startsWith(path.join(second, 'data', 'exports')))
   })
 })

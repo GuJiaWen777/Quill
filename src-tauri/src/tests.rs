@@ -15,6 +15,74 @@ fn fixture() -> Result<(tempfile::TempDir, data::Config)> {
 }
 
 #[test]
+fn migrate_installed_profile_once() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let base = temp.path();
+    let old = base.join("AIBench Lite");
+    let mut cfg = data::Config::load(&old)?;
+    let external = base.join("custom-skills");
+    cfg.frameworks[0].path = external.clone();
+    cfg.frameworks[1].path = old.join("local-skills");
+    cfg.save(&old)?;
+    fs::create_dir_all(&cfg.archive_path)?;
+    fs::write(cfg.archive_path.join("example"), "archived")?;
+    prompts::handle(&old, &cfg, "prompts:create", &json!(["demo", "kept", []]))?;
+    fs::rename(old.join(data::DB_NAME), old.join("aibench.db"))?;
+    fs::create_dir(base.join("Quill"))?;
+
+    let root = data::installed_root(base)?;
+    assert_eq!(root, base.join("Quill"));
+    assert!(!old.exists());
+    // Retry after the directory was moved but before the database was renamed.
+    assert_eq!(data::installed_root(base)?, root);
+    data::migrate_db(&root)?;
+    let cfg = data::Config::load(&root)?;
+    assert_eq!(cfg.archive_path, root.join("archive"));
+    assert_eq!(
+        fs::read_to_string(cfg.archive_path.join("example"))?,
+        "archived"
+    );
+    assert_eq!(cfg.export_path, root.join("exports/prompts"));
+    assert_eq!(cfg.frameworks[0].path, external);
+    assert_eq!(cfg.frameworks[1].path, root.join("local-skills"));
+    assert!(!root.join("aibench.db").exists());
+
+    fs::create_dir(&old)?;
+    fs::write(old.join("aibench.db"), "unrelated")?;
+    assert_eq!(data::installed_root(base)?, root);
+    data::migrate_db(&root)?;
+    assert_eq!(fs::read_to_string(old.join("aibench.db"))?, "unrelated");
+    assert_eq!(
+        prompts::handle(&root, &cfg, "prompts:list", &json!([]))?[0]["body"],
+        "kept"
+    );
+    Ok(())
+}
+
+#[test]
+fn restore_legacy_backup_into_quill() -> Result<()> {
+    use std::io::Write;
+    let (dir, cfg) = fixture()?;
+    let root = dir.path();
+    prompts::handle(root, &cfg, "prompts:create", &json!(["demo", "legacy", []]))?;
+    let file = root.join("legacy.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&file)?);
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("manifest.json", options)?;
+    zip.write_all(br#"{"version":1,"format":"aibench-backup","skills":[],"counts":{}}"#)?;
+    zip.start_file("data/aibench.db", options)?;
+    zip.write_all(&fs::read(root.join(data::DB_NAME))?)?;
+    zip.finish()?;
+    let (dest, new_cfg) = fixture()?;
+    backup::restore(dest.path(), &new_cfg, &file, &json!({}))?;
+    assert_eq!(
+        prompts::handle(dest.path(), &new_cfg, "prompts:list", &json!([]))?[0]["body"],
+        "legacy"
+    );
+    Ok(())
+}
+
+#[test]
 fn revisions_tags_and_snapshot() -> Result<()> {
     let (dir, cfg) = fixture()?;
     let call = |ch: &str, a: Value| prompts::handle(dir.path(), &cfg, ch, &a);
@@ -47,7 +115,7 @@ fn revisions_tags_and_snapshot() -> Result<()> {
     let result = backup::restore(dir.path(), &cfg, &zip, &json!({"restoreConfig":true}))?;
     assert!(
         std::path::Path::new(result["safetyBackupPath"].as_str().unwrap())
-            .join("aibench.db")
+            .join(data::DB_NAME)
             .is_file()
     );
     assert_eq!(call("prompts:list", json!(["分析", "示例"]))?[0], current);

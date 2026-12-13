@@ -10,7 +10,7 @@ import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium } from 'playwright-core'
 
-const exe = path.resolve(process.env.AIBENCH_TEST_EXE || 'lite/src-tauri/target/release/quill.exe')
+const exe = path.resolve(process.env.QUILL_TEST_EXE || 'src-tauri/target/release/quill.exe')
 
 test('WebView2 loads legacy v1 data, watches files, compares copies and persists changes', {timeout: 60000}, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quill-test-'))
@@ -42,7 +42,7 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   await once(server, 'listening')
   const port = server.address().port
   server.close()
-  const env = { ...process.env, AIBENCH_USER_DATA:root, WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),
+  const env = { ...process.env, QUILL_USER_DATA:root, WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=' + port }
   const proc = spawn(exe, ['--silent'], {env, stdio:'inherit'})
   let browser
@@ -98,7 +98,7 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   assert.ok(await page.locator('textarea').evaluate(e=>e.readOnly))
   await page.keyboard.press('Escape')
   await shared.click()
-  await assert.rejects(page.evaluate(() => window.aibench.skills.remove('cursor','local-only')))
+  await assert.rejects(page.evaluate(() => window.quill.skills.remove('cursor','local-only')))
   assert.ok(fs.existsSync(path.join(local,'SKILL.md')))
   await page.getByText('只看差异').click()
   await page.locator('.row-item').getByText('有差异').waitFor()
@@ -117,14 +117,14 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   await page.getByText('旧版提示词',{exact:true}).click()
   await page.getByTestId('prompt-body').fill('second')
   await page.getByTestId('prompt-save').click()
-  await page.waitForFunction(async()=> (await window.aibench.prompts.listRevisions('before')).length===1)
+  await page.waitForFunction(async()=> (await window.quill.prompts.listRevisions('before')).length===1)
   await page.getByRole('button',{name:'关闭',exact:true}).click()
   await page.getByTestId('nav-settings').click()
   await page.getByTestId('theme-dark').click()
   await page.waitForFunction(()=>document.documentElement.classList.contains('dark'))
   await page.getByRole('button',{name:'运行检查'}).click()
   await page.getByRole('button',{name:'重新检查'}).waitFor()
-  const probe=new DatabaseSync(dbPath,{readOnly:true})
+  const probe=new DatabaseSync(path.join(root,'quill.db'),{readOnly:true})
   assert.equal(probe.prepare('SELECT body FROM prompts').get().body,'second')
   assert.equal(probe.prepare('SELECT body FROM prompt_revisions').get().body,'first')
   probe.close()
@@ -133,7 +133,7 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   // clipboard write so the test preserves the desktop user's clipboard.
   await page.evaluate(async () => {
     for (let n = 0; n < 21; n++) {
-      await window.aibench.prompts.create('选项 ' + n, '写给{{对象}}的信', [])
+      await window.quill.prompts.create('选项 ' + n, '写给{{对象}}的信', [])
     }
   })
   const pickerOpened = ctx.waitForEvent('page', {timeout:10000})
@@ -192,14 +192,14 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   await page.getByRole('button',{name:'录制快捷键'}).click()
   await page.keyboard.press('Control+Alt+Shift+F9')
   await page.waitForFunction(async()=>{
-    const s=await window.aibench.desktop.status()
+    const s=await window.quill.desktop.status()
     return s.registered && s.shortcut==='Ctrl+Alt+Shift+F9'
   })
-  await assert.rejects(page.evaluate(()=>window.aibench.desktop.set('shortcut','X')))
+  await assert.rejects(page.evaluate(()=>window.quill.desktop.set('shortcut','X')))
   const backup = page.getByRole('checkbox',{name:'每日自动备份'})
   assert.equal(await backup.isChecked(),false)
   await backup.click()
-  await page.waitForFunction(async()=>!!(await window.aibench.desktop.status()).lastBackup)
+  await page.waitForFunction(async()=>!!(await window.quill.desktop.status()).lastBackup)
   await page.getByText(/最近备份 ·/).waitFor()
   assert.ok(await backup.isChecked())
   assert.ok(fs.readdirSync(path.join(root,'auto-backups')).some(name=>name.endsWith('.zip')))

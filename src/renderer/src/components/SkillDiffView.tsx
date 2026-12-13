@@ -105,7 +105,7 @@ function FilePreview({ diff, file }: { diff: SkillDiff; file: SkillFileDiff }): 
     if (!file.previewable) return
     let cancelled = false
     const read = (id: string, digest: string | null): Promise<string> =>
-      digest ? window.aibench.skills.preview(id, diff.dirName, file.path, digest) : Promise.resolve('')
+      digest ? window.quill.skills.preview(id, diff.dirName, file.path, digest) : Promise.resolve('')
     const left = read(diff.a.frameworkId, file.aDigest)
     const right = file.status === 'same' ? left : read(diff.b.frameworkId, file.bDigest)
     Promise.all([left, right])

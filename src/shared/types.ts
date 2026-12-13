@@ -121,7 +121,7 @@ export interface BackupSkillRef {
 }
 
 export interface BackupManifest {
-  format: 'aibench-backup'
+  format: 'quill-backup' | 'aibench-backup'
   version: number
   createdAt: string
   appVersion: string
@@ -276,7 +276,7 @@ export interface DesktopApi {
   importRows: (rows: ImportRow[]) => Promise<{ added: number; skipped: number }>
 }
 
-export interface AibenchApi {
+export interface QuillApi {
   desktop: DesktopApi
   windowControls: {
     minimize: () => Promise<void>
@@ -379,7 +379,7 @@ export interface AibenchApi {
 
 declare global {
   interface Window {
-    aibench: AibenchApi
+    quill: QuillApi
   }
 }
 

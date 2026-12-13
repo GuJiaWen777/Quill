@@ -64,7 +64,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     if (!background) setLoading(true)
     try {
       const ids = config.frameworks.map((fw) => fw.id)
-      const lists = await Promise.all(ids.map((id) => window.aibench.skills.list(id)))
+      const lists = await Promise.all(ids.map((id) => window.quill.skills.list(id)))
       if (id !== listRequest.current) return
       const all = lists.flat()
       const names = new Map<string, Set<string>>()
@@ -90,14 +90,14 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   }, [load])
 
   useEffect(() => {
-    return window.aibench.skills.onChanged(() => {
+    return window.quill.skills.onChanged(() => {
       void load(true)
     })
   }, [load])
 
   const compare = async (a: SkillItem, b: SkillItem): Promise<void> => {
     try {
-      setDiff(await window.aibench.skills.diff(a.dirName, a.frameworkId, b.frameworkId))
+      setDiff(await window.quill.skills.diff(a.dirName, a.frameworkId, b.frameworkId))
     } catch (err) {
       showError(err, '读取差异失败')
     }
@@ -116,7 +116,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     setComparing(true)
     setCopyError(false)
     try {
-      const result = await window.aibench.skills.copies(dirName)
+      const result = await window.quill.skills.copies(dirName)
       if (id === requestId.current) setCopies(result)
     } catch (error) {
       if (id !== requestId.current) return
@@ -131,7 +131,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   const openSkill = async (item: SkillItem): Promise<void> => {
     const id = ++requestId.current
     try {
-      const detail = await window.aibench.skills.get(item.frameworkId, item.dirName)
+      const detail = await window.quill.skills.get(item.frameworkId, item.dirName)
       if (!detail || id !== requestId.current) return
       setEditSkill(detail)
       setDiff(null)
@@ -146,7 +146,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     const id = requestId.current
     setComparing(true)
     try {
-      await window.aibench.skills.sync(editSkill.frameworkId, editSkill.dirName, targetIds)
+      await window.quill.skills.sync(editSkill.frameworkId, editSkill.dirName, targetIds)
       if (id === requestId.current) await refreshCopies(editSkill.dirName)
     } catch (error) {
       if (id === requestId.current) setComparing(false)
@@ -166,7 +166,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     const id = requestId.current
     setComparing(true)
     try {
-      const result = await window.aibench.skills.diff(
+      const result = await window.quill.skills.diff(
         editSkill.dirName,
         editSkill.frameworkId,
         copy.frameworkId
@@ -198,7 +198,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   ): Promise<void> => {
     if (targetFrameworkId === 'all') return
     try {
-      const result = await window.aibench.skills.installFromPath(
+      const result = await window.quill.skills.installFromPath(
         sourcePath,
         [targetFrameworkId],
         overwrite
@@ -215,18 +215,18 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
 
   const handlePickFolder = async (targetFrameworkId = frameworkId): Promise<void> => {
     if (targetFrameworkId === 'all') return
-    const dir = await window.aibench.shell.pickDirectory()
+    const dir = await window.quill.shell.pickDirectory()
     if (dir) await installToCurrent(dir, false, targetFrameworkId)
   }
 
   const handlePickZip = async (targetFrameworkId = frameworkId): Promise<void> => {
     if (targetFrameworkId === 'all') return
     try {
-      const zip = await window.aibench.shell.pickFile([{ name: 'Zip', extensions: ['zip'] }])
+      const zip = await window.quill.shell.pickFile([{ name: 'Zip', extensions: ['zip'] }])
       if (!zip) return
-      const result = await window.aibench.skills.installFromZip(zip, [targetFrameworkId])
+      const result = await window.quill.skills.installFromZip(zip, [targetFrameworkId])
       if (result.conflicts.length > 0 && confirmConflicts(result.conflicts)) {
-        await window.aibench.skills.installFromZip(zip, [targetFrameworkId], true)
+        await window.quill.skills.installFromZip(zip, [targetFrameworkId], true)
       }
     } catch (error) {
       showError(error, '安装 Zip 失败')
@@ -267,9 +267,9 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     if (!file) return
     try {
       if (!file.zip) return await installToCurrent(file.path, false, targetId)
-      const result = await window.aibench.skills.installFromZip(file.path, [targetId])
+      const result = await window.quill.skills.installFromZip(file.path, [targetId])
       if (result.conflicts.length && confirmConflicts(result.conflicts)) {
-        await window.aibench.skills.installFromZip(file.path, [targetId], true)
+        await window.quill.skills.installFromZip(file.path, [targetId], true)
       }
     } catch (err) {
       showError(err, '安装 Skill 失败')
@@ -281,7 +281,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
     setDragOver(false)
     const file = event.dataTransfer.files[0]
     if (!file) return
-    droppedFile.current = { path: window.aibench.shell.getFilePath(file), zip: file.name.toLowerCase().endsWith('.zip') }
+    droppedFile.current = { path: window.quill.shell.getFilePath(file), zip: file.name.toLowerCase().endsWith('.zip') }
     if (frameworkId === 'all') setFrameworkPrompt('drop')
     else void installDropped(frameworkId)
   }
@@ -289,7 +289,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   const saveSkill = async (): Promise<void> => {
     if (!editSkill) return
     try {
-      await window.aibench.skills.update({
+      await window.quill.skills.update({
         frameworkId: editSkill.frameworkId,
         dirName: editSkill.dirName,
         name: editSkill.meta.name,
@@ -305,7 +305,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   const confirmRemove = async (): Promise<void> => {
     if (!removeTarget) return
     try {
-      await window.aibench.skills.remove(removeTarget.frameworkId, removeTarget.dirName)
+      await window.quill.skills.remove(removeTarget.frameworkId, removeTarget.dirName)
       setRemoveTarget(null)
     } catch (error) {
       showError(error, '移到归档失败')
@@ -614,7 +614,7 @@ function CreateSkillModal({
 
   const submit = async (): Promise<void> => {
     try {
-      await window.aibench.skills.create({ ...form, frameworkId })
+      await window.quill.skills.create({ ...form, frameworkId })
       onCreated()
     } catch (err) {
       alert(err instanceof Error ? err.message : '创建失败')

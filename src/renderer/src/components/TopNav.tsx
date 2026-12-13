@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { DesktopStatus, Framework } from '@shared/types'
-import quillIcon from '../../../../lite/src-tauri/icons/icon.png'
+import quillIcon from '../../../../src-tauri/icons/icon.png'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
@@ -18,7 +18,7 @@ interface Props {
 }
 
 function WindowButtons(): React.ReactElement {
-  const controls = window.aibench.windowControls
+  const controls = window.quill.windowControls
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     const update = (): void => { void controls.isMaximized().then(setMaximized) }
@@ -98,7 +98,7 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
         )}
         <button type="button" className="quick-launch" data-testid="quick-launch"
           title="选择 Prompt 复制，也可单击系统托盘图标"
-          onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
+          onClick={() => void window.quill.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
           <PromptIcon name="copy" /> 快速复制
           <kbd>{desktop ? (desktop.registered ? desktop.shortcut.split('+').join(' ') : '快捷键不可用')
             : 'Ctrl Shift Space'}</kbd>

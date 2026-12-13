@@ -9,6 +9,63 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub const DB_NAME: &str = "quill.db";
+const LEGACY_DB: &str = "aibench.db";
+pub const LEGACY_DIR: &str = "AIBench Lite";
+
+pub fn custom_root() -> Option<PathBuf> {
+    env::var_os("QUILL_USER_DATA")
+        .or_else(|| env::var_os("AIBENCH_USER_DATA"))
+        .map(PathBuf::from)
+}
+
+pub fn installed_root(parent: &Path) -> Result<PathBuf> {
+    let root = parent.join("Quill");
+    let old = parent.join(LEGACY_DIR);
+    if root.join(DB_NAME).try_exists()? {
+        return Ok(root);
+    }
+    if old.join(LEGACY_DB).try_exists()? {
+        if root.try_exists()? {
+            ensure!(
+                root.is_dir() && !root.is_symlink() && fs::read_dir(&root)?.next().is_none(),
+                "Quill 和 AIBench Lite 数据目录同时存在，请先确认数据位置"
+            );
+            fs::remove_dir(&root)?;
+        }
+        ensure!(!old.is_symlink(), "请先将旧版数据目录迁移到 Quill");
+        fs::rename(&old, &root).context("无法迁移数据目录，请先退出旧版 Quill")?;
+    }
+    // Rebase absolute paths even if a previous run was interrupted after the rename.
+    if root.join(LEGACY_DB).is_file() && root.join("config.json").is_file() {
+        let mut cfg = Config::load(&root)?;
+        cfg.rebase(&old, &root);
+        cfg.save(&root)?;
+    }
+    Ok(root)
+}
+
+// SQLite may have recovery files beside the database. Let SQLite recover
+// them first and never separate a database from an active journal.
+pub fn migrate_db(root: &Path) -> Result<()> {
+    let old = root.join(LEGACY_DB);
+    let new = root.join(DB_NAME);
+    if new.try_exists()? || !old.try_exists()? {
+        return Ok(());
+    }
+    let conn = Connection::open_with_flags(&old, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    check_schema(&conn)?;
+    drop(conn);
+    for suffix in ["-wal", "-shm", "-journal"] {
+        ensure!(
+            !root.join(format!("{LEGACY_DB}{suffix}")).try_exists()?,
+            "请先关闭使用旧数据库的程序"
+        );
+    }
+    fs::rename(old, new)?;
+    Ok(())
+}
+
 pub fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
@@ -92,6 +149,19 @@ impl Config {
         cfg.save(root)?;
         Ok(cfg)
     }
+    pub fn rebase(&mut self, from: &Path, to: &Path) {
+        for path in self
+            .frameworks
+            .iter_mut()
+            .map(|f| &mut f.path)
+            .chain([&mut self.archive_path, &mut self.export_path])
+        {
+            if let Ok(relative) = path.strip_prefix(from) {
+                *path = to.join(relative);
+            }
+        }
+    }
+
     // Paths remain absolute for the file APIs. Rebase local data and built-in
     // framework paths only when the portable folder or Windows profile changes.
     pub fn prepare_portable(&mut self, root: &Path) -> Result<()> {
@@ -194,7 +264,7 @@ pub fn check_schema(db: &Connection) -> Result<i64> {
 }
 
 pub fn db(root: &Path) -> Result<Connection> {
-    let db = Connection::open(root.join("aibench.db"))?;
+    let db = Connection::open(root.join(DB_NAME))?;
     let version = check_schema(&db)?;
     if version == 0 {
         db.execute_batch(include_str!("schema.sql"))?;

@@ -34,7 +34,7 @@ export default function RevisionHistory({
 
   useEffect(() => {
     let cancelled = false
-    window.aibench.prompts
+    window.quill.prompts
       .listRevisions(promptId)
       .then((items) => {
         if (cancelled) return
@@ -62,7 +62,7 @@ export default function RevisionHistory({
       return
     }
     try {
-      const restored = await window.aibench.prompts.restoreRevision(promptId, selected.id)
+      const restored = await window.quill.prompts.restoreRevision(promptId, selected.id)
       onRestored(restored)
       onClose()
     } catch (error) {

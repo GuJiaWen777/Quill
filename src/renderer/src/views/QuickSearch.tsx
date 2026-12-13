@@ -27,7 +27,7 @@ export default function QuickSearch(): React.ReactElement {
 
   useEffect(() => {
     let active = true
-    void window.aibench.prompts.list().then(
+    void window.quill.prompts.list().then(
       (items) => {
         if (!active) return
         setPrompts(items.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) ||
@@ -68,7 +68,7 @@ export default function QuickSearch(): React.ReactElement {
         setValues({})
         setCopyState('idle')
       } else {
-        void window.aibench.quick.hide()
+        void window.quill.quick.hide()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -78,11 +78,11 @@ export default function QuickSearch(): React.ReactElement {
   const copyText = async (prompt: PromptChoice, text: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text)
-      if (!showingExamples) void window.aibench.prompts.used(prompt.id).catch(console.error)
+      if (!showingExamples) void window.quill.prompts.used(prompt.id).catch(console.error)
       setCopyState('copied')
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current)
       hideTimerRef.current = window.setTimeout(() => {
-        void window.aibench.quick.hide()
+        void window.quill.quick.hide()
       }, 550)
     } catch {
       setCopyState('failed')

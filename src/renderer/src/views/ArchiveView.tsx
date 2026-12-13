@@ -16,7 +16,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
 
   const load = useCallback(async () => {
     try {
-      setRecords(await window.aibench.archive.list())
+      setRecords(await window.quill.archive.list())
     } catch (error) {
       showError(error, '读取归档失败')
     }
@@ -35,7 +35,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
   const doRestore = async (overwrite = false): Promise<void> => {
     if (!restoreTarget || selectedFrameworks.length === 0) return
     try {
-      const result = await window.aibench.archive.restore(
+      const result = await window.quill.archive.restore(
         restoreTarget.id,
         selectedFrameworks,
         overwrite
@@ -56,7 +56,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
   const doDelete = async (): Promise<void> => {
     if (!deleteTarget) return
     try {
-      await window.aibench.archive.deletePermanent(deleteTarget.id)
+      await window.quill.archive.deletePermanent(deleteTarget.id)
       setDeleteTarget(null)
       await load()
     } catch (error) {

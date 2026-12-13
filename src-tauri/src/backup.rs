@@ -16,11 +16,11 @@ use walkdir::WalkDir;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
-const DB: &str = "data/aibench.db";
+const DB: &str = "data/quill.db";
 
 fn snapshot(root: &Path, cfg: &Config, dest: &Path) -> Result<()> {
     fs::create_dir_all(dest)?;
-    data::db(root)?.backup(rusqlite::MAIN_DB, dest.join("aibench.db"), None)?;
+    data::db(root)?.backup(rusqlite::MAIN_DB, dest.join(data::DB_NAME), None)?;
     fs::copy(root.join("config.json"), dest.join("config.json"))?;
     if cfg.archive_path.exists() {
         ensure!(
@@ -38,7 +38,7 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
     let temp = tempfile::tempdir()?;
     let data = temp.path().join("data");
     snapshot(root, cfg, &data)?;
-    let db = Connection::open(data.join("aibench.db"))?;
+    let db = Connection::open(data.join(data::DB_NAME))?;
     let count = |table: &str| {
         db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
             r.get::<_, i64>(0)
@@ -59,7 +59,7 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
         }
     }
     let manifest = json!({
-        "format": "aibench-backup",
+        "format": "quill-backup",
         "version": 1,
         "createdAt": now(),
         "appVersion": env!("CARGO_PKG_VERSION"),
@@ -116,7 +116,8 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
 pub fn inspect(path: &Path) -> Result<Value> {
     let mut zip = ZipArchive::new(File::open(path)?).context("BACKUP_INVALID")?;
     ensure!(
-        zip.len() <= MAX_ENTRIES && zip.index_for_name(DB).is_some(),
+        zip.len() <= MAX_ENTRIES
+            && (zip.index_for_name(DB).is_some() ^ zip.index_for_name("data/aibench.db").is_some()),
         "BACKUP_INVALID"
     );
     let manifest: Value = {
@@ -125,7 +126,7 @@ pub fn inspect(path: &Path) -> Result<Value> {
         serde_json::from_reader(f.take(MAX_MANIFEST_BYTES)).context("BACKUP_INVALID")?
     };
     ensure!(
-        manifest["format"] == "aibench-backup"
+        (manifest["format"] == "quill-backup" || manifest["format"] == "aibench-backup")
             && manifest["skills"].is_array()
             && manifest["counts"].is_object(),
         "BACKUP_INVALID"
@@ -144,7 +145,11 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
     let temp = tempfile::tempdir()?;
     extract(file, temp.path(), 4u64 << 30)?;
     let data = temp.path().join("data");
-    let backup = Connection::open(data.join("aibench.db"))?;
+    data::migrate_db(&data)?;
+    let backup = Connection::open_with_flags(
+        data.join(data::DB_NAME),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
     ensure!(
         backup.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
         "BACKUP_DB_INVALID"
@@ -164,6 +169,9 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
     let mut next = cfg.clone();
     if opts["restoreConfig"] == true && preview["hasConfig"] == true {
         next = Config::load(&data)?;
+        if let Some(parent) = root.parent() {
+            next.rebase(&parent.join(data::LEGACY_DIR), root);
+        }
         // Restoring an Electron backup must never replace the old app's archive.
         next.archive_path = cfg.archive_path.clone();
         if cfg.portable_location.is_some() || next.portable_location.is_some() {
@@ -194,7 +202,7 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
             }
             skills::replace_tree(&data.join("archive"), dest, true, false)?;
         }
-        source.backup(rusqlite::MAIN_DB, root.join("aibench.db"), None)?;
+        source.backup(rusqlite::MAIN_DB, root.join(data::DB_NAME), None)?;
         next.save(root)?;
         let mut installed = vec![];
         let mut skipped = vec![];
@@ -233,7 +241,7 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
 pub fn handle(root: &Path, cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
     match ch {
         "backup:info" => Ok(
-            json!({"dataDir":root,"dbPath":root.join("aibench.db"),"archivePath":cfg.archive_path,"configPath":root.join("config.json")}),
+            json!({"dataDir":root,"dbPath":root.join(data::DB_NAME),"archivePath":cfg.archive_path,"configPath":root.join("config.json")}),
         ),
         "backup:create" => {
             let file = rfd::FileDialog::new()

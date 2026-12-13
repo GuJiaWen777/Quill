@@ -36,7 +36,7 @@ export default function GithubInstallDialog({
   const [error, setError] = useState<string | null>(null)
 
   const cancelSession = (): void => {
-    if (preview) void window.aibench.marketplace.cancelGithub(preview.sessionId)
+    if (preview) void window.quill.marketplace.cancelGithub(preview.sessionId)
   }
 
   const close = (): void => {
@@ -52,7 +52,7 @@ export default function GithubInstallDialog({
     setError(null)
     setInspecting(true)
     try {
-      const next = await window.aibench.marketplace.inspectGithub(url)
+      const next = await window.quill.marketplace.inspectGithub(url)
       setPreview(next)
       setSelected(new Set(next.skills.map((skill) => skill.dirName)))
     } catch (err) {
@@ -98,7 +98,7 @@ export default function GithubInstallDialog({
     setInstalling(true)
     setError(null)
     try {
-      let result = await window.aibench.marketplace.installGithub(
+      let result = await window.quill.marketplace.installGithub(
         preview.sessionId,
         dirNames,
         targets
@@ -106,7 +106,7 @@ export default function GithubInstallDialog({
       if (result.conflicts.length > 0) {
         const names = result.conflicts.map((conflict) => `「${conflict.dirName}」`).join('、')
         if (!confirm(`${names} 已存在于目标 Framework，是否覆盖？`)) return
-        result = await window.aibench.marketplace.installGithub(
+        result = await window.quill.marketplace.installGithub(
           preview.sessionId,
           dirNames,
           targets,

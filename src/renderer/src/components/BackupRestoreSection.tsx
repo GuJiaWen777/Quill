@@ -44,7 +44,7 @@ export default function BackupRestoreSection({ onRestored }: Props): React.React
   const [result, setResult] = useState<RestoreResult | null>(null)
 
   useEffect(() => {
-    window.aibench.backup
+    window.quill.backup
       .info()
       .then(setInfo)
       .catch(() => setInfo(null))
@@ -53,7 +53,7 @@ export default function BackupRestoreSection({ onRestored }: Props): React.React
   const createBackup = async (): Promise<void> => {
     setBusy('backup')
     try {
-      const created = await window.aibench.backup.create({ includeSkills })
+      const created = await window.quill.backup.create({ includeSkills })
       if (!created) return
       alert(`备份已保存：\n${created.path}\n\n大小：${formatBytes(created.size)}`)
     } catch (error) {
@@ -66,9 +66,9 @@ export default function BackupRestoreSection({ onRestored }: Props): React.React
   const chooseRestore = async (): Promise<void> => {
     setBusy('inspect')
     try {
-      const file = await window.aibench.backup.pick()
+      const file = await window.quill.backup.pick()
       if (!file) return
-      setPreview(await window.aibench.backup.inspect(file))
+      setPreview(await window.quill.backup.inspect(file))
     } catch (error) {
       showError(error, '无法读取备份文件')
     } finally {
@@ -80,7 +80,7 @@ export default function BackupRestoreSection({ onRestored }: Props): React.React
     if (!preview) return
     setBusy('restore')
     try {
-      const restored = await window.aibench.backup.restore(preview.path, options)
+      const restored = await window.quill.backup.restore(preview.path, options)
       setPreview(null)
       setResult(restored)
       await onRestored()
@@ -172,7 +172,7 @@ export default function BackupRestoreSection({ onRestored }: Props): React.React
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => void window.aibench.app.relaunch()}
+                onClick={() => void window.quill.app.relaunch()}
               >
                 重启 App
               </button>

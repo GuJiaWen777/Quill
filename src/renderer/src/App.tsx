@@ -15,7 +15,7 @@ export default function App(): React.ReactElement {
 
   const [desktop, setDesktop] = useState<DesktopStatus>()
   useEffect(() => {
-    const api = window.aibench.desktop
+    const api = window.quill.desktop
     let revision = 0
     const refresh = (): void => {
       const id = ++revision
@@ -29,11 +29,11 @@ export default function App(): React.ReactElement {
   useTheme()
 
   useEffect(() => {
-    window.aibench.config.get().then(setConfig)
+    window.quill.config.get().then(setConfig)
   }, [])
 
   const reloadConfig = async (): Promise<void> => {
-    const next = await window.aibench.config.get()
+    const next = await window.quill.config.get()
     if (!next.frameworks.some((f) => f.id === platform)) setPlatform('all')
     setConfig(next)
   }

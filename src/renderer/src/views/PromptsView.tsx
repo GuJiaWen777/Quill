@@ -47,8 +47,8 @@ export default function PromptsView(): React.ReactElement {
 
   const loadList = useCallback(async () => {
     const [list, nextCategories] = await Promise.all([
-      window.aibench.prompts.list(),
-      window.aibench.prompts.listCategories()
+      window.quill.prompts.list(),
+      window.quill.prompts.listCategories()
     ])
     setPrompts(list)
     setCategories(nextCategories)
@@ -64,7 +64,7 @@ export default function PromptsView(): React.ReactElement {
 
   useEffect(() => {
     const onFocus = (): void => {
-      void window.aibench.prompts.list().then(setPrompts).catch(console.error)
+      void window.quill.prompts.list().then(setPrompts).catch(console.error)
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
@@ -72,7 +72,7 @@ export default function PromptsView(): React.ReactElement {
 
   const toggleFavorite = async (prompt: PromptChoice): Promise<void> => {
     try {
-      await window.aibench.prompts.favorite(prompt.id, !prompt.favorite)
+      await window.quill.prompts.favorite(prompt.id, !prompt.favorite)
       setPrompts((items) => items.map((p) => p.id === prompt.id ? { ...p, favorite: !prompt.favorite } : p))
     } catch (error) {
       showError(error, '收藏失败')
@@ -138,8 +138,8 @@ export default function PromptsView(): React.ReactElement {
     const tags = normalizePromptTags([...draft.tags, tagInput])
     try {
       const saved = draft.id
-        ? await window.aibench.prompts.update(draft.id, draft.title, draft.body, tags)
-        : await window.aibench.prompts.create(draft.title, draft.body, tags)
+        ? await window.quill.prompts.update(draft.id, draft.title, draft.body, tags)
+        : await window.quill.prompts.create(draft.title, draft.body, tags)
       setTagInput('')
       await loadList()
       if (!draft.id) {
@@ -172,7 +172,7 @@ export default function PromptsView(): React.ReactElement {
       await navigator.clipboard.writeText(text)
       setCopyTarget(null)
       if (id && prompts.some((p) => p.id === id)) {
-        void window.aibench.prompts.used(id).then(() => {
+        void window.quill.prompts.used(id).then(() => {
           setPrompts((items) => items.map((p) => p.id === id ? { ...p, lastUsed: new Date().toISOString() } : p))
         }).catch(console.error)
       }
@@ -195,7 +195,7 @@ export default function PromptsView(): React.ReactElement {
     const saved = await saveDraft()
     if (!saved) return
     try {
-      const path = await window.aibench.prompts.exportOne(saved.id)
+      const path = await window.quill.prompts.exportOne(saved.id)
       alert(`已导出到：${path}`)
     } catch (error) {
       showError(error, '导出失败')
@@ -204,7 +204,7 @@ export default function PromptsView(): React.ReactElement {
 
   const exportAll = async (): Promise<void> => {
     try {
-      const paths = await window.aibench.prompts.exportAll()
+      const paths = await window.quill.prompts.exportAll()
       alert(`已导出 ${paths.length} 个文件`)
     } catch (error) {
       showError(error, '导出全部 Prompt 失败')
@@ -214,7 +214,7 @@ export default function PromptsView(): React.ReactElement {
   const confirmDelete = async (): Promise<void> => {
     if (!deleteId) return
     try {
-      await window.aibench.prompts.delete(deleteId)
+      await window.quill.prompts.delete(deleteId)
       if (draft?.id === deleteId) setDraft(null)
       setDeleteId(null)
       await loadList()
@@ -225,7 +225,7 @@ export default function PromptsView(): React.ReactElement {
 
   const createCategory = async (name: string): Promise<void> => {
     try {
-      const next = await window.aibench.prompts.createCategory(name)
+      const next = await window.quill.prompts.createCategory(name)
       setCategories(next)
     } catch (error) {
       showError(error, '创建分类失败')
@@ -234,7 +234,7 @@ export default function PromptsView(): React.ReactElement {
 
   const renameCategory = async (oldName: string, newName: string): Promise<void> => {
     try {
-      const next = await window.aibench.prompts.renameCategory(oldName, newName)
+      const next = await window.quill.prompts.renameCategory(oldName, newName)
       setCategories(next)
       if (activeCategory === '#' + oldName) setActiveCategory('#' + newName)
       await loadList()
@@ -245,7 +245,7 @@ export default function PromptsView(): React.ReactElement {
 
   const deleteCategory = async (name: string): Promise<void> => {
     try {
-      const next = await window.aibench.prompts.deleteCategory(name)
+      const next = await window.quill.prompts.deleteCategory(name)
       setCategories(next)
       if (activeCategory === '#' + name) setActiveCategory('')
       await loadList()
@@ -267,7 +267,7 @@ export default function PromptsView(): React.ReactElement {
             <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>示例</button>
           </div>
           <div className="flex items-center gap-2">
-            <PromptImport api={window.aibench.desktop} onImported={() => {
+            <PromptImport api={window.quill.desktop} onImported={() => {
               setSearch('')
               setSource('mine')
               setActiveCategory('')

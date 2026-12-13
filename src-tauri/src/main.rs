@@ -214,7 +214,7 @@ async fn request(app: AppHandle, channel: String, args: Value) -> Result<Value, 
 fn main() {
     // Set these before starting Tauri or WebView2. Explicit test profiles take precedence.
     let exe = env::current_exe().expect("无法确定应用目录");
-    let mut profile = env::var_os("AIBENCH_USER_DATA").map(PathBuf::from);
+    let mut profile = data::custom_root();
     let portable = exe.with_file_name("portable.txt").is_file() && profile.is_none();
     if portable {
         let root = exe.with_file_name("data");
@@ -269,9 +269,9 @@ fn main() {
         .setup(move |app| {
             let root = match profile {
                 Some(root) => root,
-                // Keep existing installations on their original data directory.
-                None => app.path().data_dir()?.join("AIBench Lite"),
+                None => data::installed_root(&app.path().data_dir()?)?,
             };
+            data::migrate_db(&root)?;
             let mut cfg = Config::load(&root)?;
             if portable {
                 cfg.prepare_portable(&root)?;

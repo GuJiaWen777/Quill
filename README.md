@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="lite/src-tauri/icons/icon.png" width="64" height="64" alt="">
+  <img src="src-tauri/icons/icon.png" width="64" height="64" alt="">
 </p>
 
 <h1 align="center">Quill</h1>
@@ -12,7 +12,7 @@
   <a href="https://github.com/GuJiaWen777/Quill/releases/latest"><strong>下载最新版</strong></a>
   &nbsp; · &nbsp; <a href="#快速复制">快速复制</a>
   &nbsp; · &nbsp; <a href="#管理-skill">管理 Skill</a>
-  &nbsp; · &nbsp; <a href="lite/README.md#安装版与迁移">迁移指南</a>
+  &nbsp; · &nbsp; <a href="docs/guide.md#安装版与迁移">迁移指南</a>
 </p>
 
 <p align="center">
@@ -31,7 +31,9 @@ Quill 支持 **Windows x64**，使用系统 WebView2。Prompt、设置和归档�
 | [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Setup-x64.exe) · 3.68 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\AIBench Lite` |
 | [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Portable-x64.zip) · 4.89 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
 
-**从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](lite/README.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](lite/README.md#从-electron-迁移)。
+从 v1.3.1 起，安装版数据保存在 `%APPDATA%\Quill`。首次启动会迁移 v1.3.0 和 AIBench Lite 使用的旧目录。便携版继续使用程序旁的 `data`。
+
+**从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](docs/guide.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](docs/guide.md#从-electron-迁移)。
 
 ## 快速复制
 
@@ -60,7 +62,7 @@ Quill 支持 **Windows x64**，使用系统 WebView2。Prompt、设置和归档�
 <details>
 <summary>查看 Prompt 列表、分类和编辑器</summary>
 
-点击星标收藏常用 Prompt。快捷面板会把收藏放在前面，同组内最近复制的排在前面。已有模板可从 [Markdown 或 JSON 批量导入](lite/README.md#批量导入-prompt)。
+点击星标收藏常用 Prompt。快捷面板会把收藏放在前面，同组内最近复制的排在前面。已有模板可从 [Markdown 或 JSON 批量导入](docs/guide.md#批量导入-prompt)。
 
 ![Prompt 列表中的收藏、最近使用、分类和复制入口](docs/screenshots/prompts.png)
 
@@ -110,4 +112,4 @@ npm ci
 npm run dev
 ```
 
-测试与打包命令见[开发指南](lite/README.md#开发)，后端模块见[代码结构](lite/README.md#代码结构)。
+测试与打包命令见[开发指南](docs/guide.md#开发)，后端模块见[代码结构](docs/guide.md#代码结构)。

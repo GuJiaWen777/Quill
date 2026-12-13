@@ -1,7 +1,7 @@
 import { invoke as call } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import type { AibenchApi } from '@shared/types'
+import type { QuillApi } from '@shared/types'
 import type { IpcContract } from '@shared/ipc'
 import { parseGithubUrl } from '@shared/github-url'
 
@@ -50,7 +50,7 @@ function subscribeSkills(callback: () => void): () => void {
   }
 }
 
-const api: AibenchApi = {
+const api: QuillApi = {
   desktop: {
     status: () => invoke('desktop:status'),
     set: (key, value) => invoke('desktop:set', key, value),
@@ -166,5 +166,5 @@ if (currentWindow.label === 'main') {
   })
 }
 
-window.aibench = api
+window.quill = api
 await import('./renderer/src/main')

@@ -38,7 +38,7 @@ export default function HealthSection(): React.ReactElement {
   const check = async (): Promise<void> => {
     setChecking(true)
     try {
-      setReport(await window.aibench.health.check())
+      setReport(await window.quill.health.check())
     } catch (error) {
       showError(error, '健康检查失败')
     } finally {
@@ -49,7 +49,7 @@ export default function HealthSection(): React.ReactElement {
   const fix = async (issue: HealthIssue): Promise<void> => {
     setFixing(issue.id)
     try {
-      setReport(await window.aibench.health.fix(issue.id))
+      setReport(await window.quill.health.fix(issue.id))
     } catch (error) {
       showError(error, '修复失败')
     } finally {

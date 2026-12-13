@@ -18,7 +18,7 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
 
   const save = async (): Promise<void> => {
     try {
-      await window.aibench.config.update(draft)
+      await window.quill.config.update(draft)
       await onSaved()
       alert('设置已保存')
     } catch (error) {
@@ -28,7 +28,7 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
 
   const setTheme = async (theme: ThemeMode): Promise<void> => {
     setDraft((current) => ({ ...current, theme }))
-    const isDark = await window.aibench.theme.setMode(theme)
+    const isDark = await window.quill.theme.setMode(theme)
     document.documentElement.classList.toggle('dark', isDark)
     await onSaved()
   }
@@ -36,17 +36,17 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
   const handleRestored = async (): Promise<void> => {
     // A restore may replace config.json; drop any stale draft so saving the
     // form later cannot overwrite the restored settings.
-    setDraft(await window.aibench.config.get())
+    setDraft(await window.quill.config.get())
     await onSaved()
   }
 
   const pickPath = async (key: 'archivePath' | 'exportPath'): Promise<void> => {
-    const dir = await window.aibench.shell.pickDirectory()
+    const dir = await window.quill.shell.pickDirectory()
     if (dir) setDraft({ ...draft, [key]: dir })
   }
 
   const pickFrameworkPath = async (index: number): Promise<void> => {
-    const dir = await window.aibench.shell.pickDirectory()
+    const dir = await window.quill.shell.pickDirectory()
     if (!dir) return
     const frameworks = [...draft.frameworks]
     frameworks[index] = { ...frameworks[index], path: dir }
@@ -54,7 +54,7 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
   }
 
   const addRoot = async (platform: Framework): Promise<void> => {
-    const path = await window.aibench.shell.pickDirectory()
+    const path = await window.quill.shell.pickDirectory()
     if (!path) return
     if (draft.frameworks.some((f) => f.path.toLowerCase() === path.toLowerCase())) {
       alert('这个目录已添加。')
@@ -93,7 +93,7 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
     <div className="page-shell">
       <div className="content-scroll">
         <div className="max-w-5xl space-y-4">
-          {desktop && <DesktopSettings status={desktop} api={window.aibench.desktop} />}
+          {desktop && <DesktopSettings status={desktop} api={window.quill.desktop} />}
           <section className="card space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

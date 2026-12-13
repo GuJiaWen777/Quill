@@ -44,7 +44,7 @@ export default function SkillLibrary({ skills, roots, search, differences, reset
       while (pending.length && !cancelled) {
         const [{ dirName }] = pending.shift()!
         try {
-          const copies = await window.aibench.skills.copies(dirName)
+          const copies = await window.quill.skills.copies(dirName)
           const hashes = copies.filter((c) => c.exists).map((c) => c.contentHash)
           next.set(dirName, hashes.length < 2 || hashes.includes(null) ? '未能比较'
             : new Set(hashes).size > 1 ? '有差异' : '一致')
@@ -113,7 +113,7 @@ export default function SkillLibrary({ skills, roots, search, differences, reset
                     <button className="btn-ghost" onClick={() => compare(first, item)}>与 {first.frameworkName} 比较</button>
                   )}
                   <button className="icon-btn" title="打开所在目录"
-                    onClick={() => void window.aibench.skills.openFolder(item.frameworkId, dirName).catch((err) => showError(err))}>
+                    onClick={() => void window.quill.skills.openFolder(item.frameworkId, dirName).catch((err) => showError(err))}>
                     <PromptIcon name="folder" />
                   </button>
                   <button className="btn-secondary" onClick={() => edit(item)}>{item.linked ? '查看' : '编辑'}</button>

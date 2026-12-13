@@ -32,7 +32,7 @@ pub(super) fn startup_command(exe: &Path, silent: bool) -> String {
 }
 
 fn startup(portable: bool) -> Result<&'static str> {
-    if portable || env::var_os("AIBENCH_USER_DATA").is_some() {
+    if portable || data::custom_root().is_some() {
         return Ok("portable");
     }
     let value: String = match RegKey::predef(HKEY_CURRENT_USER)
