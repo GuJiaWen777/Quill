@@ -36,7 +36,7 @@ import {
   getDbPath,
   getStats
 } from './db'
-import { SCHEMA_VERSION } from './db-migrations'
+import { readSchemaVersion, SCHEMA_VERSION } from './db-migrations'
 import { listArchive } from './archive-service'
 import { copyDir, resolveSkillDir } from './skill-utils'
 import createBackupWorker from './backup-worker?nodeWorker'
@@ -283,10 +283,7 @@ function validateDbFile(filePath: string): void {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'prompts'")
       .get()
     if (!table) throw new Error('BACKUP_DB_INVALID')
-    const versionRow = probe.prepare('PRAGMA user_version').get() as
-      | { user_version?: number | bigint }
-      | undefined
-    if (Number(versionRow?.user_version ?? 0) > SCHEMA_VERSION) {
+    if (readSchemaVersion(probe) > SCHEMA_VERSION) {
       throw new Error('BACKUP_UNSUPPORTED_VERSION')
     }
   } catch (error) {

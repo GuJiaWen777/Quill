@@ -469,7 +469,7 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
         "skills:installFromZip" | "skills:installFromPath" => {
             let temp = tempfile::tempdir()?;
             let base = if ch.ends_with("Zip") {
-                crate::packages::extract(Path::new(id()?), temp.path(), 512 << 20)?;
+                crate::zip_extract::extract(Path::new(id()?), temp.path(), 512 << 20)?;
                 temp.path()
             } else {
                 Path::new(id()?)

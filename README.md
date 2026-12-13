@@ -48,6 +48,19 @@ Lite 数据目录为 `%APPDATA%/AIBench Lite/`。迁移时先从旧版设置导�
 - **设置**：Framework 路径、归档目录、导出目录、浅色 / 深色 / 跟随系统主题
 - **自动更新**：仅 Electron 安装版从 GitHub Releases 检查并下载更新
 
+## 代码结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/renderer/` | 两个版本共用的 React 界面 |
+| `src/shared/` | 类型、IPC 契约、共用的渲染层接口和 GitHub 地址解析 |
+| `lite/main.ts` | Tauri 调用、窗口控制、桌面偏好和文件拖放 |
+| `lite/src-tauri/src/` | Windows 原生功能、SQLite、Skill 文件和备份 |
+| `src/main/`、`src/preload/` | Electron 主进程和预载脚本 |
+| `tests/`、`lite/smoke.test.mjs` | Node 单元测试、Electron 和 WebView2 端到端测试 |
+
+两端通过 `src/shared/bridge.ts` 创建 `window.aibench`。修改共用操作时，先核对 `src/shared/ipc.ts` 和 `src/shared/types.ts`，再同步两端的处理函数。Lite 专用通道定义在 `lite/main.ts`。
+
 ## Electron 兼容版
 
 Electron 35 · React 19 · TypeScript · electron-vite · Tailwind CSS · `node:sqlite`
@@ -55,7 +68,7 @@ Electron 35 · React 19 · TypeScript · electron-vite · Tailwind CSS · `node:
 ### 开发
 
 ```bash
-npm install
+npm ci
 npm run electron:dev
 npm test          # 单元测试（Node 内置 test runner）
 npm run test:e2e  # 端到端冒烟测试：先构建，再用 Playwright 驱动真实 Electron
@@ -64,19 +77,10 @@ npm run typecheck
 
 e2e 测试通过 `AIBENCH_USER_DATA` 指向临时目录，不会读写真实的 `%APPDATA%/AIBench/` 和已安装 Skill。
 
-### 代码结构
+Electron 依赖自带安装流程。仅在需要手动重新下载和解压 Electron 时运行 `npm run install:electron`。
 
-```text
-src/main       Electron 主进程：文件系统、SQLite、备份、健康检查、IPC handler
-src/preload    通过 contextBridge 暴露 window.aibench
-src/renderer   React 界面
-src/shared     共享类型、IPC 契约、备份格式
-tests          单元测试（Node 内置 test runner）与 tests/e2e（Playwright）
-```
+### 维护约定
 
-约定：
-
-- 所有 IPC 通道的名称、参数和返回类型集中定义在 `src/shared/ipc.ts`。主进程按契约注册 handler（漏注册会编译报错），预载脚本通过类型化 `invoke` 调用，避免两端漂移。
 - 数据库 schema 版本记录在 `PRAGMA user_version`，升级逻辑在 `src/main/db-migrations.ts`。新增表或字段时追加迁移，不要修改已经发布的迁移。
 - 备份压缩（`backup-worker.ts`，通过 electron-vite 的 `?nodeWorker` 打包）在 worker 线程执行，避免大目录拖慢主进程；主进程只负责导出数据库快照和汇总 manifest。
 

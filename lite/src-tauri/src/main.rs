@@ -1,13 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod data;
 mod desktop;
 mod health;
 mod imports;
-mod packages;
+mod marketplace;
+mod prompts;
 mod skills;
 #[cfg(test)]
 mod tests;
+mod zip_extract;
 
 use anyhow::{bail, Context, Result};
 use data::{text, Config};
@@ -29,7 +32,7 @@ struct State {
     root: PathBuf,
     desktop: Mutex<desktop::Preferences>,
     watcher: Mutex<Option<RecommendedWatcher>>,
-    staging: packages::Staging,
+    staging: marketplace::Staging,
     data_lock: RwLock<()>,
 }
 
@@ -162,12 +165,12 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
         }
         "health:check" => health::scan(root, &cfg, None)?,
         "health:fix" => health::scan(root, &cfg, Some(text(&a[0])?))?,
-        _ if ch.starts_with("prompts:") => data::prompts(root, &cfg, ch, a)?,
+        _ if ch.starts_with("prompts:") => prompts::handle(root, &cfg, ch, a)?,
         _ if ch.starts_with("skills:") || ch.starts_with("archive:") => {
             skills::handle(&cfg, ch, a)?
         }
-        _ if ch.starts_with("marketplace:") => packages::github(&cfg, &state.staging, ch, a)?,
-        _ if ch.starts_with("backup:") => packages::handle(root, &cfg, ch, a)?,
+        _ if ch.starts_with("marketplace:") => marketplace::handle(&cfg, &state.staging, ch, a)?,
+        _ if ch.starts_with("backup:") => backup::handle(root, &cfg, ch, a)?,
         _ => bail!("未知命令"),
     };
     if ch == "backup:restore" {

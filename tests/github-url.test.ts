@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { githubZipUrl, parseGithubUrl } from '../src/main/github-url.ts'
+import { githubZipUrl, parseGithubUrl } from '../src/shared/github-url.ts'
 
 test('parses a repository root URL', () => {
   assert.deepEqual(parseGithubUrl('https://github.com/owner/repo'), {

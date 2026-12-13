@@ -1,47 +1,22 @@
+use crate::zip_extract::{extract, MAX_ENTRIES};
 use crate::{
-    data::{self, names, now, text, Config},
+    data::{self, now, text, Config},
     skills::{self, basename, child, dirs, segment},
 };
 use anyhow::{bail, ensure, Context, Result};
+use chrono::NaiveDate;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    time::Duration,
 };
 use walkdir::WalkDir;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
-const MAX_ENTRIES: usize = 20000;
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const DB: &str = "data/aibench.db";
-
-pub fn extract(path: &Path, dir: &Path, mut limit: u64) -> Result<()> {
-    let mut zip = ZipArchive::new(File::open(path)?)?;
-    ensure!(zip.len() <= MAX_ENTRIES, "BACKUP_TOO_LARGE");
-    for i in 0..zip.len() {
-        let mut f = zip.by_index(i)?;
-        let mut target = dir.to_path_buf();
-        for part in f.name().trim_end_matches(['/', '\\']).split(['/', '\\']) {
-            target.push(segment(part).context("BACKUP_ARCHIVE_UNSAFE")?);
-        }
-        ensure!(target != dir && !f.is_symlink(), "BACKUP_ARCHIVE_UNSAFE");
-        if f.is_dir() {
-            fs::create_dir_all(target)?;
-            continue;
-        }
-        ensure!(f.size() <= limit, "BACKUP_TOO_LARGE");
-        fs::create_dir_all(target.parent().context("BACKUP_INVALID")?)?;
-        let bytes = io::copy(
-            &mut f.by_ref().take(limit + 1),
-            &mut File::create_new(target)?,
-        )?;
-        limit = limit.checked_sub(bytes).context("BACKUP_TOO_LARGE")?;
-    }
-    Ok(())
-}
 
 fn snapshot(root: &Path, cfg: &Config, dest: &Path) -> Result<()> {
     fs::create_dir_all(dest)?;
@@ -83,15 +58,32 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
             }
         }
     }
-    let manifest = json!({"format":"aibench-backup","version":1,"createdAt":now(),"appVersion":env!("CARGO_PKG_VERSION"),
-        "includeSkills":include,"frameworks":cfg.frameworks,"skills":refs,"counts":{"prompts":count("prompts")?,"categories":count("prompt_categories")?,"revisions":count("prompt_revisions")?,"archivedSkills":skills::archives(cfg)?.len(),"skills":refs.len()}});
+    let manifest = json!({
+        "format": "aibench-backup",
+        "version": 1,
+        "createdAt": now(),
+        "appVersion": env!("CARGO_PKG_VERSION"),
+        "includeSkills": include,
+        "frameworks": cfg.frameworks,
+        "skills": refs,
+        "counts": {
+            "prompts": count("prompts")?,
+            "categories": count("prompt_categories")?,
+            "revisions": count("prompt_revisions")?,
+            "archivedSkills": skills::archives(cfg)?.len(),
+            "skills": refs.len()
+        }
+    });
     let mut output =
         tempfile::NamedTempFile::new_in(path.parent().context("BACKUP_INVALID_PATH")?)?;
     let mut zip = ZipWriter::new(output.as_file_mut());
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     zip.start_file("manifest.json", opts)?;
     let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
-    ensure!(manifest_bytes.len() <= 1024 * 1024, "BACKUP_TOO_LARGE");
+    ensure!(
+        manifest_bytes.len() as u64 <= MAX_MANIFEST_BYTES,
+        "BACKUP_TOO_LARGE"
+    );
     zip.write_all(&manifest_bytes)?;
     let mut remaining = 512u64 << 20;
     let mut entries = 1;
@@ -120,6 +112,7 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
     let size = output.persist(path)?.metadata()?.len();
     Ok(json!({"manifest":manifest,"size":size,"path":path}))
 }
+
 pub fn inspect(path: &Path) -> Result<Value> {
     let mut zip = ZipArchive::new(File::open(path)?).context("BACKUP_INVALID")?;
     ensure!(
@@ -128,8 +121,8 @@ pub fn inspect(path: &Path) -> Result<Value> {
     );
     let manifest: Value = {
         let f = zip.by_name("manifest.json").context("BACKUP_INVALID")?;
-        ensure!(f.size() <= 1024 * 1024, "BACKUP_TOO_LARGE");
-        serde_json::from_reader(f.take(1024 * 1024)).context("BACKUP_INVALID")?
+        ensure!(f.size() <= MAX_MANIFEST_BYTES, "BACKUP_TOO_LARGE");
+        serde_json::from_reader(f.take(MAX_MANIFEST_BYTES)).context("BACKUP_INVALID")?
     };
     ensure!(
         manifest["format"] == "aibench-backup"
@@ -156,10 +149,7 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
         backup.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
         "BACKUP_DB_INVALID"
     );
-    ensure!(
-        backup.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? <= 1,
-        "BACKUP_UNSUPPORTED_VERSION"
-    );
+    data::check_schema(&backup)?;
     backup
         .prepare("SELECT id,title,body,tags,created_at,updated_at FROM prompts")
         .context("BACKUP_DB_INVALID")?;
@@ -261,141 +251,68 @@ pub fn handle(root: &Path, cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
     }
 }
 
-pub struct Session {
-    id: String,
-    _dir: tempfile::TempDir,
-    sources: Vec<(String, PathBuf)>,
-}
-pub type Staging = Mutex<Option<Session>>;
+const AUTO_PREFIX: &str = "AIBench-Lite-auto-";
 
-pub fn github(cfg: &Config, staging: &Staging, ch: &str, a: &Value) -> Result<Value> {
-    if ch != "marketplace:inspectGithub" {
-        let mut lock = staging.lock().unwrap();
-        let session = lock
-            .as_ref()
-            .filter(|s| a[0] == s.id)
-            .context("GITHUB_SESSION_EXPIRED")?;
-        if ch == "marketplace:cancelGithub" {
-            *lock = None;
-            return Ok(Value::Null);
-        }
-        ensure!(ch == "marketplace:installGithub", "GITHUB_INVALID_REQUEST");
-        let wanted = names(&a[1])?;
-        let sources = session
-            .sources
-            .iter()
-            .filter(|(n, _)| wanted.contains(n))
-            .cloned()
-            .collect::<Vec<_>>();
-        ensure!(!sources.is_empty(), "GITHUB_NO_SKILLS");
-        let targets = names(&a[2])?;
-        ensure!(!targets.is_empty(), "GITHUB_NO_FRAMEWORK");
-        let result = skills::install(cfg, &sources, &targets, a[3] == true, false)?;
-        if result["conflicts"] == json!([]) {
-            *lock = None;
-        }
-        return Ok(result);
+pub fn backup_dir(root: &Path) -> PathBuf {
+    root.join("auto-backups")
+}
+
+fn snapshots(root: &Path) -> Result<Vec<NaiveDate>> {
+    let dir = backup_dir(root);
+    if !dir.exists() {
+        return Ok(vec![]);
     }
-    let src = &a[0];
-    let part = |s: &str| -> Result<()> {
-        ensure!(
-            s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                && segment(s).is_ok(),
-            "GITHUB_URL_INVALID"
-        );
-        Ok(())
-    };
-    let owner = text(&src["owner"])?;
-    let repo = text(&src["repo"])?;
-    let branch = text(&src["ref"])?;
-    for p in [owner, repo, branch] {
-        part(p)?;
-    }
-    let sub = text(&src["subdir"])?;
-    let dir = tempfile::tempdir()?;
-    let file = dir.path().join("repo.zip");
-    let url = format!("https://codeload.github.com/{owner}/{repo}/zip/{branch}");
-    let agent = ureq::AgentBuilder::new()
-        .tls_connector(Arc::new(native_tls::TlsConnector::new()?))
-        .timeout(Duration::from_secs(60))
-        .build();
-    let response = agent.get(&url).call().context("GITHUB_DOWNLOAD_FAILED")?;
-    let limit = 100 << 20;
-    ensure!(
-        io::copy(
-            &mut response.into_reader().take(limit + 1),
-            &mut File::create(&file)?
-        )? <= limit,
-        "GITHUB_TOO_LARGE"
-    );
-    let unpack = dir.path().join("repo");
-    extract(&file, &unpack, 256 << 20)?;
-    let mut base = dirs(&unpack)?
-        .into_iter()
-        .next()
-        .context("GITHUB_NO_SKILLS")?;
-    let mut fallback = repo;
-    for s in sub.split('/').filter(|s| !s.is_empty()) {
-        part(s)?;
-        base.push(s);
-        fallback = s;
-    }
-    let found = skills::roots(&base).context("GITHUB_NO_SKILLS")?;
-    let mut truncated = found.len() > 50;
-    let mut sources = vec![];
-    let mut items = vec![];
-    let mut total = 0;
-    for root in found.into_iter().take(50) {
-        let name = if root == base {
-            fallback
-        } else {
-            basename(&root)?
-        };
-        if sources.iter().any(|(n, _): &(String, PathBuf)| n == name) {
+    let mut dates = vec![];
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
             continue;
         }
-        let info = skills::read(&root)?;
-        let mut files = vec![];
-        let mut scripts = 0;
-        let mut count = 0;
-        let mut bytes = 0;
-        for entry in WalkDir::new(&root) {
-            let e = entry?;
-            if !e.file_type().is_file() {
-                continue;
-            }
-            let size = e.metadata()?.len();
-            count += 1;
-            bytes += size;
-            let ext = e
-                .path()
-                .extension()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_lowercase();
-            let script="sh bash zsh fish ps1 bat cmd js mjs cjs jsx ts mts cts tsx py rb pl php lua r exe dll so dylib jar app bin".split_whitespace().any(|s|s==ext);
-            if script {
-                scripts += 1;
-            }
-            if count <= 200 {
-                files.push(
-                    json!({"path":e.path().strip_prefix(&root)?,"size":size,"isScript":script}),
-                );
-            } else {
-                truncated = true;
+        let name = entry.file_name();
+        let Some(date) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(AUTO_PREFIX))
+            .and_then(|s| s.strip_suffix(".zip"))
+        else {
+            continue;
+        };
+        if let Ok(day) = date.parse::<NaiveDate>() {
+            if day.to_string() == date {
+                dates.push(day);
             }
         }
-        total += bytes;
-        items.push(json!({"dirName":name,"name":info["meta"]["name"],"description":info["meta"]["description"],"relativePath":root.strip_prefix(&base)?,"body":text(&info["body"])?.chars().take(12000).collect::<String>(),"files":files,"fileCount":count,"totalBytes":bytes,"scriptCount":scripts,"parseError":info["parseError"]}));
-        sources.push((name.to_owned(), root));
     }
-    let id = uuid::Uuid::new_v4().to_string();
-    let result = json!({"sessionId":id,"repo":format!("{owner}/{repo}"),"ref":branch,"subdir":sub,"skills":items,"totalBytes":total,"truncated":truncated});
-    *staging.lock().unwrap() = Some(Session {
-        id,
-        _dir: dir,
-        sources,
-    });
-    Ok(result)
+    dates.sort();
+    Ok(dates)
+}
+
+pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
+    let dir = backup_dir(root);
+    let path = |d: NaiveDate| dir.join(format!("{AUTO_PREFIX}{d}.zip"));
+    if path(today).is_file() {
+        return Ok(());
+    }
+    fs::create_dir_all(&dir)?;
+    let config = Config::load(root)?;
+    if config.archive_path.exists() {
+        ensure!(
+            !dir.canonicalize()?
+                .starts_with(config.archive_path.canonicalize()?),
+            "请将归档目录移出自动备份目录的上级路径，避免重复打包"
+        );
+    }
+    let temp = tempfile::tempdir_in(&dir)?;
+    let staged = temp.path().join("snapshot.zip");
+    create(root, &config, &staged, false)?;
+    inspect(&staged)?;
+    fs::rename(staged, path(today))?;
+    // Only rotate files in the managed directory after a successful snapshot.
+    for date in snapshots(root)?.into_iter().rev().skip(7) {
+        fs::remove_file(path(date))?;
+    }
+    Ok(())
+}
+
+pub fn last_backup(root: &Path) -> Option<String> {
+    snapshots(root).ok()?.last().map(ToString::to_string)
 }

@@ -1,16 +1,36 @@
 import { invoke as call } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import type { AibenchApi } from '@shared/types'
-import type { IpcArgs, IpcChannel, IpcEventArgs, IpcEvent, IpcResult } from '@shared/ipc'
-import { parseGithubUrl } from '../src/main/github-url'
+import { createApi, type SharedChannel } from '@shared/bridge'
+import type { DesktopApi } from '@shared/types'
+import type { IpcContract } from '@shared/ipc'
+import { parseGithubUrl, type GithubSource } from '@shared/github-url'
 
-function invoke<C extends IpcChannel>(channel: C, ...args: IpcArgs<C>): Promise<IpcResult<C>> {
+type DesktopRequest<K extends keyof DesktopApi> = {
+  args: Parameters<DesktopApi[K]>
+  result: Awaited<ReturnType<DesktopApi[K]>>
+}
+
+type LiteContract = Pick<IpcContract, SharedChannel> & {
+  'marketplace:inspectGithub': { args: [GithubSource]; result: IpcContract['marketplace:inspectGithub']['result'] }
+  'desktop:status': DesktopRequest<'status'>
+  'desktop:set': DesktopRequest<'set'>
+  'desktop:openBackups': DesktopRequest<'openBackups'>
+  'desktop:check': DesktopRequest<'check'>
+  'desktop:releases': DesktopRequest<'releases'>
+  'prompts:previewImport': DesktopRequest<'preview'>
+  'prompts:import': DesktopRequest<'importRows'>
+}
+
+function invoke<C extends keyof LiteContract>(
+  channel: C, ...args: LiteContract[C]['args']
+): Promise<LiteContract[C]['result']> {
   return call('request', { channel, args })
 }
 
-function subscribe<E extends IpcEvent>(event: E, callback: (...args: IpcEventArgs<E>) => void) {
-  const off = listen<IpcEventArgs<E>>(event, ({ payload }) => callback(...(payload ?? [])))
+// Tauri broadcasts invalidations without values. Read current state on receipt.
+function subscribe(event: 'skills:changed' | 'theme:changed' | 'desktop:changed' | 'quick:opened', callback: () => void) {
+  const off = listen(event, callback)
   return () => void off.then((stop) => stop())
 }
 
@@ -35,23 +55,17 @@ void listen<{ paths: string[] }>('tauri://drag-drop', ({ payload }) => {
 })
 
 const currentWindow = getCurrentWindow()
-function desktopCall<T>(channel: string, ...args: unknown[]): Promise<T> {
-  return call('request', { channel, args })
-}
 
-const api: AibenchApi = {
+const api = createApi(invoke, {
   desktop: {
-    status: () => desktopCall('desktop:status'),
-    set: (key, value) => desktopCall('desktop:set', key, value),
-    onChanged: (callback) => {
-      const off = listen('desktop:changed', callback)
-      return () => void off.then((stop) => stop())
-    },
-    openBackups: () => desktopCall('desktop:openBackups'),
-    check: () => desktopCall('desktop:check'),
-    releases: () => desktopCall('desktop:releases'),
-    preview: (files) => desktopCall('prompts:previewImport', files),
-    importRows: (rows) => desktopCall('prompts:import', rows)
+    status: () => invoke('desktop:status'),
+    set: (key, value) => invoke('desktop:set', key, value),
+    onChanged: (callback) => subscribe('desktop:changed', callback),
+    openBackups: () => invoke('desktop:openBackups'),
+    check: () => invoke('desktop:check'),
+    releases: () => invoke('desktop:releases'),
+    preview: (files) => invoke('prompts:previewImport', files),
+    importRows: (rows) => invoke('prompts:import', rows)
   },
   windowControls: {
     minimize: () => currentWindow.minimize(),
@@ -59,91 +73,20 @@ const api: AibenchApi = {
     isMaximized: () => currentWindow.isMaximized(),
     close: () => currentWindow.close()
   },
-  config: {
-    get: () => invoke('config:get'),
-    update: (partial) => invoke('config:update', partial)
-  },
-  skills: {
-    openFolder: (id, dir) => invoke('skills:openFolder', id, dir),
-    list: (frameworkId) => invoke('skills:list', frameworkId),
-    get: (frameworkId, dirName) => invoke('skills:get', frameworkId, dirName),
-    installFromPath: (sourcePath, frameworkIds, overwrite) =>
-      invoke('skills:installFromPath', sourcePath, frameworkIds, overwrite),
-    installFromZip: (zipPath, frameworkIds, overwrite) =>
-      invoke('skills:installFromZip', zipPath, frameworkIds, overwrite),
-    create: (input) => invoke('skills:create', input),
-    update: (input) => invoke('skills:update', input),
-    remove: (frameworkId, dirName) => invoke('skills:remove', frameworkId, dirName),
-    copies: (dirName) => invoke('skills:copies', dirName),
-    diff: (dirName, a, b) => invoke('skills:diff', dirName, a, b),
-    preview: (id, dirName, file, digest) => invoke('skills:preview', id, dirName, file, digest),
-    sync: (source, dirName, targets) => invoke('skills:sync', source, dirName, targets),
-    onChanged: (callback) => {
-      let timer: number | undefined
-      const off = subscribe('skills:changed', () => {
-        window.clearTimeout(timer)
-        timer = window.setTimeout(callback, 200)
-      })
-      return () => {
-        off()
-        window.clearTimeout(timer)
-      }
+  inspectGithub: async (url) => invoke('marketplace:inspectGithub', parseGithubUrl(url)),
+  getFilePath: (file) => dropped.get(file) ?? '',
+  onSkillsChanged: (callback) => {
+    let timer: number | undefined
+    const off = subscribe('skills:changed', () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(callback, 200)
+    })
+    return () => {
+      off()
+      window.clearTimeout(timer)
     }
   },
-  marketplace: {
-    inspectGithub: async (url) => call('request', { channel: 'marketplace:inspectGithub', args: [parseGithubUrl(url)] }),
-    installGithub: (sessionId, dirNames, frameworkIds, overwrite) =>
-      invoke('marketplace:installGithub', sessionId, dirNames, frameworkIds, overwrite),
-    cancelGithub: (sessionId) => invoke('marketplace:cancelGithub', sessionId)
-  },
-  archive: {
-    list: () => invoke('archive:list'),
-    restore: (id, frameworkIds, overwrite) =>
-      invoke('archive:restore', id, frameworkIds, overwrite),
-    deletePermanent: (id) => invoke('archive:deletePermanent', id)
-  },
-  prompts: {
-    favorite: (id, value) => invoke('prompts:favorite', id, value),
-    used: (id) => invoke('prompts:used', id),
-    list: (query, tag) => invoke('prompts:list', query, tag),
-    create: (title, body, tags) => invoke('prompts:create', title, body, tags),
-    update: (id, title, body, tags) => invoke('prompts:update', id, title, body, tags),
-    delete: (id) => invoke('prompts:delete', id),
-    listRevisions: (id) => invoke('prompts:listRevisions', id),
-    restoreRevision: (promptId, revisionId) =>
-      invoke('prompts:restoreRevision', promptId, revisionId),
-    listCategories: () => invoke('prompts:listCategories'),
-    createCategory: (name) => invoke('prompts:createCategory', name),
-    renameCategory: (oldName, newName) => invoke('prompts:renameCategory', oldName, newName),
-    deleteCategory: (name) => invoke('prompts:deleteCategory', name),
-    exportOne: (id) => invoke('prompts:exportOne', id),
-    exportAll: () => invoke('prompts:exportAll')
-  },
-  backup: {
-    info: () => invoke('backup:info'),
-    create: (options) => invoke('backup:create', options),
-    pick: () => invoke('backup:pick'),
-    inspect: (path) => invoke('backup:inspect', path),
-    restore: (path, options) => invoke('backup:restore', path, options)
-  },
-  health: {
-    check: () => invoke('health:check'),
-    fix: (issueId) => invoke('health:fix', issueId)
-  },
-  app: {
-    relaunch: () => invoke('app:relaunch')
-  },
-  quick: {
-    show: () => invoke('quick:show'),
-    hide: () => invoke('quick:hide'),
-    onOpened: (callback) => subscribe('quick:opened', callback)
-  },
-  shell: {
-    pickFile: (filters) => invoke('shell:pickFile', filters),
-    pickDirectory: () => invoke('shell:pickDirectory'),
-    getFilePath: (file) => dropped.get(file) ?? ''
-  },
-
+  onQuickOpened: (callback) => subscribe('quick:opened', callback),
   theme: {
     get: isDark,
     setMode: async (theme) => {
@@ -160,10 +103,10 @@ const api: AibenchApi = {
       }
     }
   }
-}
+})
 
-if (getCurrentWindow().label === 'main') {
-  void getCurrentWindow().onCloseRequested((event) => {
+if (currentWindow.label === 'main') {
+  void currentWindow.onCloseRequested((event) => {
     if (document.querySelector('[role="dialog"] textarea') && !confirm('编辑窗口仍然打开，未保存的修改将丢失。确定关闭吗？')) {
       event.preventDefault()
     }

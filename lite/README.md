@@ -55,11 +55,19 @@ npm run test:lite
 npm run test:lite:e2e
 ```
 
-`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。要运行 WebView2 测试，先退出常驻的 Lite 实例，再运行 `npm run test:lite:e2e`，测试会创建独立用户目录。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
+`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。`npm run test:lite:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Lite。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
 
-- `main.ts` 对接共享的 `window.aibench` 接口，界面复用仓库的 `src/renderer`，类型复用 `src/shared`。
-- `src-tauri/src/main.rs` 管理窗口、托盘、全局快捷键、目录监听和命令调度。
-- `data.rs` 与 `schema.sql` 管理设置及 SQLite。当前兼容 Electron 数据库版本 1，更高版本会拒绝写入。
-- `skills.rs`、`packages.rs` 和 `health.rs` 分别提供 Skill、压缩包与 GitHub 安装、健康检查功能。
+## 代码结构
+
+前端入口 `main.ts` 使用 [共享接口](../src/shared/bridge.ts) 对接 React 界面。Rust 代码集中在 `src-tauri/src/`。
+
+| 模块 | 职责 |
+| --- | --- |
+| `main.rs`、`desktop.rs` | 命令调度、窗口、托盘、目录监听、桌面偏好和定时任务 |
+| `data.rs`、`schema.sql` | 配置读写、SQLite 初始化和版本检查。兼容 Electron 数据库版本 1，拒绝写入更高版本 |
+| `prompts.rs`、`imports.rs` | Prompt 增删改查、分类、历史版本、导入导出 |
+| `skills.rs`、`health.rs` | Skill 安装、比较、同步、归档和健康检查 |
+| `marketplace.rs` | 从 GitHub 下载、预览和安装 Skill |
+| `backup.rs`、`zip_extract.rs` | 手动和自动备份、恢复，以及备份与 Skill 安装共用的 ZIP 解压逻辑 |
 
 保留的 Electron 命令见仓库根目录的 [README](../README.md)。

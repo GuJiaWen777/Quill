@@ -1,16 +1,17 @@
 use crate::{
-    data::{self, text, Config},
-    packages, State,
+    backup,
+    data::{self, text},
+    State,
 };
 use anyhow::{bail, ensure, Context, Result};
-use chrono::{Local, NaiveDate};
+use chrono::Local;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     env, fs,
     io::{ErrorKind, Read},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -171,68 +172,6 @@ impl Preferences {
     }
 }
 
-const AUTO_PREFIX: &str = "AIBench-Lite-auto-";
-
-fn backup_dir(root: &Path) -> PathBuf {
-    root.join("auto-backups")
-}
-
-fn snapshots(root: &Path) -> Result<Vec<NaiveDate>> {
-    let dir = backup_dir(root);
-    if !dir.exists() {
-        return Ok(vec![]);
-    }
-    let mut dates = vec![];
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-        let name = entry.file_name();
-        let Some(date) = name
-            .to_str()
-            .and_then(|s| s.strip_prefix(AUTO_PREFIX))
-            .and_then(|s| s.strip_suffix(".zip"))
-        else {
-            continue;
-        };
-        if let Ok(day) = date.parse::<NaiveDate>() {
-            if day.to_string() == date {
-                dates.push(day);
-            }
-        }
-    }
-    dates.sort();
-    Ok(dates)
-}
-
-pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
-    let dir = backup_dir(root);
-    let path = |d: NaiveDate| dir.join(format!("{AUTO_PREFIX}{d}.zip"));
-    if path(today).is_file() {
-        return Ok(());
-    }
-    fs::create_dir_all(&dir)?;
-    let config = Config::load(root)?;
-    if config.archive_path.exists() {
-        ensure!(
-            !dir.canonicalize()?
-                .starts_with(config.archive_path.canonicalize()?),
-            "请将归档目录移出自动备份目录的上级路径，避免重复打包"
-        );
-    }
-    let temp = tempfile::tempdir_in(&dir)?;
-    let staged = temp.path().join("snapshot.zip");
-    packages::create(root, &config, &staged, false)?;
-    packages::inspect(&staged)?;
-    fs::rename(staged, path(today))?;
-    // Only rotate files in the managed directory after a successful snapshot.
-    for date in snapshots(root)?.into_iter().rev().skip(7) {
-        fs::remove_file(path(date))?;
-    }
-    Ok(())
-}
-
 pub fn newest(releases: &Value) -> Result<Option<Version>> {
     let list = releases.as_array().context("GitHub 返回的版本列表无效")?;
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
@@ -289,7 +228,7 @@ fn background(app: &AppHandle) {
     if prefs.auto_backup {
         let _lock = state.data_lock.write().unwrap();
         if state.desktop.lock().unwrap().auto_backup {
-            let error = daily_backup(&state.root, today)
+            let error = backup::daily_backup(&state.root, today)
                 .err()
                 .map(|e| e.to_string());
             state.desktop.lock().unwrap().backup_error = error;
@@ -323,7 +262,7 @@ pub fn handle(app: &AppHandle, state: &State, ch: &str, args: &Value) -> Result<
                 "registered":app.global_shortcut().is_registered(prefs.shortcut.as_str()),
                 "version":env!("CARGO_PKG_VERSION"),
                 "autoBackup":prefs.auto_backup,
-                "lastBackup":snapshots(&state.root).ok().and_then(|s|s.last().map(ToString::to_string)),
+                "lastBackup":backup::last_backup(&state.root),
                 "backupError":prefs.backup_error,
                 "autoCheck":prefs.auto_check,
                 "lastCheck":prefs.last_check,
@@ -344,7 +283,7 @@ pub fn handle(app: &AppHandle, state: &State, ch: &str, args: &Value) -> Result<
             }
         }
         "desktop:openBackups" => {
-            let dir = backup_dir(&state.root);
+            let dir = backup::backup_dir(&state.root);
             fs::create_dir_all(&dir)?;
             std::process::Command::new("explorer.exe")
                 .arg(dir)

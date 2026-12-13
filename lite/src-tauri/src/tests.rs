@@ -1,4 +1,4 @@
-use super::{data, health, packages, skills};
+use super::{backup, data, health, prompts, skills};
 use anyhow::Result;
 use serde_json::{json, Value};
 use std::fs;
@@ -17,7 +17,7 @@ fn fixture() -> Result<(tempfile::TempDir, data::Config)> {
 #[test]
 fn revisions_tags_and_snapshot() -> Result<()> {
     let (dir, cfg) = fixture()?;
-    let call = |ch: &str, a: Value| data::prompts(dir.path(), &cfg, ch, &a);
+    let call = |ch: &str, a: Value| prompts::handle(dir.path(), &cfg, ch, &a);
     let first = call("prompts:create", json!(["分析", "正文", [" 测试", "测试"]]))?;
     assert_eq!(first["tags"], json!(["测试"]));
     let id = &first["id"];
@@ -41,10 +41,10 @@ fn revisions_tags_and_snapshot() -> Result<()> {
     assert_eq!(current["favorite"], true);
     assert!(current["lastUsed"].is_string());
     let zip = dir.path().join("backup.zip");
-    packages::create(dir.path(), &cfg, &zip, false)?;
+    backup::create(dir.path(), &cfg, &zip, false)?;
     call("prompts:delete", json!([id]))?;
     assert_eq!(call("prompts:list", json!([]))?, json!([]));
-    let result = packages::restore(dir.path(), &cfg, &zip, &json!({"restoreConfig":true}))?;
+    let result = backup::restore(dir.path(), &cfg, &zip, &json!({"restoreConfig":true}))?;
     assert!(
         std::path::Path::new(result["safetyBackupPath"].as_str().unwrap())
             .join("aibench.db")
@@ -99,9 +99,9 @@ fn compare_archive_and_reinstall() -> Result<()> {
     assert!(!src.exists());
     let key = call("archive:list", json!([]))?[0]["id"].clone();
     let zip = dir.path().join("backup.zip");
-    packages::create(dir.path(), &cfg, &zip, true)?;
+    backup::create(dir.path(), &cfg, &zip, true)?;
     call("archive:deletePermanent", json!([key]))?;
-    let result = packages::restore(dir.path(), &cfg, &zip, &json!({"restoreSkills":true}))?;
+    let result = backup::restore(dir.path(), &cfg, &zip, &json!({"restoreSkills":true}))?;
     assert_eq!(result["archiveRestored"], true);
     assert_eq!(result["skillsSkipped"][0]["reason"], "TARGET_EXISTS");
     call("archive:restore", json!([key, ["cursor"]]))?;
@@ -136,14 +136,14 @@ fn import_is_atomic_and_preserves_distinct_bodies() -> Result<()> {
         rows[0],
         json!({"title":"计划","body":"正文","tags":["demo"]})
     );
-    let import = |rows: Value| data::prompts(dir.path(), &cfg, "prompts:import", &json!([rows]));
+    let import = |rows: Value| prompts::handle(dir.path(), &cfg, "prompts:import", &json!([rows]));
     assert_eq!(import(rows.clone())?, json!({"added":2,"skipped":1}));
     assert_eq!(import(rows)?, json!({"added":0,"skipped":3}));
     assert!(
         import(json!([{"title":"rollback","body":"test"},{"title":"bad","body":" "}])).is_err()
     );
     assert_eq!(
-        data::prompts(dir.path(), &cfg, "prompts:list", &json!([]))?
+        prompts::handle(dir.path(), &cfg, "prompts:list", &json!([]))?
             .as_array()
             .unwrap()
             .len(),
@@ -157,7 +157,7 @@ fn automatic_backups_rotate_only_after_success() -> Result<()> {
     let (dir, mut cfg) = fixture()?;
     let root = dir.path();
     let daily = |day| {
-        crate::desktop::daily_backup(
+        backup::daily_backup(
             root,
             chrono::NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
         )
@@ -165,18 +165,15 @@ fn automatic_backups_rotate_only_after_success() -> Result<()> {
     let dest = root.join("auto-backups");
     daily(1)?;
     fs::write(dest.join("manual.zip"), "keep")?;
-    data::prompts(root, &cfg, "prompts:create", &json!(["demo", "body", []]))?;
+    prompts::handle(root, &cfg, "prompts:create", &json!(["demo", "body", []]))?;
     daily(1)?;
     let first = dest.join("AIBench-Lite-auto-2026-12-01.zip");
-    assert_eq!(
-        packages::inspect(&first)?["manifest"]["counts"]["prompts"],
-        0
-    );
+    assert_eq!(backup::inspect(&first)?["manifest"]["counts"]["prompts"], 0);
     for day in 2..=8 {
         daily(day)?;
     }
     assert!(!first.exists());
-    let last = packages::inspect(&dest.join("AIBench-Lite-auto-2026-12-08.zip"))?;
+    let last = backup::inspect(&dest.join("AIBench-Lite-auto-2026-12-08.zip"))?;
     assert_eq!(last["manifest"]["counts"]["prompts"], 1);
     assert_eq!(last["manifest"]["includeSkills"], false);
     cfg.archive_path = root.to_path_buf();

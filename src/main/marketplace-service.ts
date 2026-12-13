@@ -18,7 +18,7 @@ import {
   githubZipUrl,
   parseGithubUrl,
   type GithubSource
-} from './github-url'
+} from '../shared/github-url'
 import { scanStagedSkills, type StagedSkill } from './marketplace-scan'
 
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
