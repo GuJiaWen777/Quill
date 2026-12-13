@@ -21,7 +21,7 @@ use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const ENTRY: &str = "Quill (jiawen)";
-const RELEASES: &str = "https://github.com/GuJiaWen777/AIBench/releases";
+const RELEASES: &str = "https://github.com/GuJiaWen777/Quill/releases";
 
 pub(super) fn startup_command(exe: &Path, silent: bool) -> String {
     format!(
@@ -199,7 +199,7 @@ fn fetch_release(portable: bool) -> Result<Option<Version>> {
         .timeout(Duration::from_secs(15))
         .build();
     let response = agent
-        .get("https://api.github.com/repos/GuJiaWen777/AIBench/releases?per_page=50")
+        .get("https://api.github.com/repos/GuJiaWen777/Quill/releases?per_page=50")
         .set("User-Agent", concat!("Quill/", env!("CARGO_PKG_VERSION")))
         .call()
         .context("无法访问 GitHub，请稍后重试")?;

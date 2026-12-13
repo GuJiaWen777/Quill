@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-构建产物位于 `release/`，提供两种使用方式。
+从 [GitHub Releases](https://github.com/GuJiaWen777/Quill/releases/latest) 下载最新版，或在本地构建后打开 `release/` 目录。
 
 - **便携版** 完整解压 `Quill-1.3.0-Portable-x64.zip` 到可写目录，保留 `portable.txt` 和随附的 DLL，双击 `quill.exe`。数据在同目录的 `data/` 中。需要系统已安装 WebView2。
 - **安装版** 运行 `Quill-1.3.0-Setup-x64.exe`。缺少 WebView2 时会联网获取运行时，数据保存在 `%APPDATA%/AIBench Lite/`。
