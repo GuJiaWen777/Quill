@@ -67,15 +67,3 @@ export function parseGithubUrl(input: string): GithubSource {
 
   return { owner, repo, ref, subdir }
 }
-
-/** Direct zip download endpoint; HEAD resolves to the default branch. */
-export function githubZipUrl(source: GithubSource): string {
-  const owner = encodeURIComponent(source.owner)
-  const repo = encodeURIComponent(source.repo)
-  const ref = source.ref === 'HEAD' ? 'HEAD' : encodeURIComponent(source.ref)
-  return `https://codeload.github.com/${owner}/${repo}/zip/${ref}`
-}
-
-export function githubRepoLabel(source: GithubSource): string {
-  return `${source.owner}/${source.repo}`
-}

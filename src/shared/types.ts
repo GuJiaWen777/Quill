@@ -276,8 +276,8 @@ export interface DesktopApi {
 }
 
 export interface AibenchApi {
-  desktop?: DesktopApi
-  windowControls?: {
+  desktop: DesktopApi
+  windowControls: {
     minimize: () => Promise<void>
     toggleMaximize: () => Promise<void>
     isMaximized: () => Promise<boolean>
@@ -363,7 +363,6 @@ export interface AibenchApi {
   quick: {
     show: () => Promise<void>
     hide: () => Promise<void>
-    onOpened: (callback: () => void) => () => void
   }
   shell: {
     pickFile: (filters?: { name: string; extensions: string[] }[]) => Promise<string | null>

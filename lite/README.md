@@ -21,7 +21,7 @@ Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebVie
 3. 恢复设置时沿用当前 Lite 归档目录，避免覆盖原应用归档。若选择恢复 Skill，文件会写到恢复开始前配置的 Framework 目录，默认跳过已存在的副本。恢复前的数据快照保留在 `restore-safety/`。
 4. 回退时从托盘退出 Lite，打开旧版即可继续使用原数据库。两份数据库互相独立，切换前先备份新增内容。
 
-Lite 当前使用本地安装包升级，未接入 Electron 的自动更新服务。安装包未签名。
+Lite 检测到新版后会提示下载。安装包需手动安装，目前未签名。
 
 ## 桌面偏好
 
@@ -47,19 +47,19 @@ Lite 当前使用本地安装包升级，未接入 Electron 的自动更新服�
 在仓库根目录运行。需要 Node.js 22.18+、Rust stable、Windows x64 编译环境和 WebView2。可使用 MSVC 或 MinGW-w64。GNU 工具链还需要 GCC 编译内置 SQLite。构建脚本也能识别 `lite/.tools/` 下的本地 Cargo 和 rustup。
 
 ```powershell
-npm ci --prefix lite
+npm ci
 npm run dev
 npm run build
 npm run preview
-npm run test:lite
-npm run test:lite:e2e
+npm test
+npm run test:e2e
 ```
 
-`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。`npm run test:lite:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Lite。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
+`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。`npm run test:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Lite。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
 
 ## 代码结构
 
-前端入口 `main.ts` 使用 [共享接口](../src/shared/bridge.ts) 对接 React 界面。Rust 代码集中在 `src-tauri/src/`。
+前端入口 [src/tauri.ts](../src/tauri.ts) 将原生命令提供给 React 界面。Rust 代码集中在 `lite/src-tauri/src/`。
 
 | 模块 | 职责 |
 | --- | --- |
@@ -70,4 +70,4 @@ npm run test:lite:e2e
 | `marketplace.rs` | 从 GitHub 下载、预览和安装 Skill |
 | `backup.rs`、`zip_extract.rs` | 手动和自动备份、恢复，以及备份与 Skill 安装共用的 ZIP 解压逻辑 |
 
-保留的 Electron 命令见仓库根目录的 [README](../README.md)。
+单独运行前端工具函数或 Rust 测试可使用 `npm run test:unit` 和 `npm run test:rust`。旧版数据库样本位于 `tests/fixtures/legacy-v1.sql`，用于检查升级后仍能读取已有数据。

@@ -16,17 +16,15 @@ interface Props {
   onPlatform: (id: string) => void
 }
 
-function WindowButtons(): React.ReactElement | null {
+function WindowButtons(): React.ReactElement {
   const controls = window.aibench.windowControls
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
-    if (!controls) return
     const update = (): void => { void controls.isMaximized().then(setMaximized) }
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
   }, [controls])
-  if (!controls) return null
   const buttons = [
     ['minimize', '最小化', controls.minimize],
     [maximized ? 'restore' : 'maximize', maximized ? '还原' : '最大化', controls.toggleMaximize],
@@ -102,7 +100,7 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
           onClick={() => void window.aibench.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
           <PromptIcon name="copy" /> 快速复制
           <kbd>{desktop ? (desktop.registered ? desktop.shortcut.split('+').join(' ') : '快捷键不可用')
-            : navigator.platform.startsWith('Mac') ? '⌘ Shift Space' : 'Ctrl Shift Space'}</kbd>
+            : 'Ctrl Shift Space'}</kbd>
         </button>
         <WindowButtons />
       </header>

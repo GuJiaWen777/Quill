@@ -205,3 +205,86 @@ fn only_new_stable_lite_installers_are_offered() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn skill_metadata_round_trips_and_recovers_invalid_yaml() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("SKILL.md");
+    fs::write(
+        &file,
+        "---\nname: demo\ndescription: Use when: x\n---\nbody",
+    )?;
+    let recovered = skills::read(dir.path())?;
+    assert!(recovered["parseError"].is_string());
+    assert_eq!(recovered["meta"]["description"], "Use when: x");
+    let description = "Use when: x\nPath C:\\Users\\demo";
+    skills::save_md(
+        dir.path(),
+        &json!({"name":"demo","description":description,"body":"body"}),
+    )?;
+    let saved = skills::read(dir.path())?;
+    assert!(saved.get("parseError").is_none());
+    assert_eq!(saved["meta"]["description"], description);
+    assert_eq!(saved["body"], "body");
+    Ok(())
+}
+
+#[test]
+fn overlapping_skill_copies_leave_source_intact() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let src = dir.path().join("nested/skills/demo");
+    fs::create_dir_all(&src)?;
+    fs::write(src.join("SKILL.md"), "original")?;
+    assert_eq!(skills::roots(dir.path())?, vec![src.clone()]);
+    for target in [&src, &src.join("subdir"), dir.path()] {
+        assert!(skills::replace_tree(&src, target, true, false).is_err());
+        assert_eq!(fs::read_to_string(src.join("SKILL.md"))?, "original");
+    }
+    Ok(())
+}
+
+#[test]
+fn large_skill_files_are_compared_to_the_last_byte_without_preview() -> Result<()> {
+    let (_dir, cfg) = fixture()?;
+    let mut bytes = vec![b'A'; (2 << 20) + 1];
+    for id in ["cursor", "codex"] {
+        let dir = cfg.fw(id)?.path.join("demo");
+        fs::create_dir(&dir)?;
+        fs::write(dir.join("SKILL.md"), "demo")?;
+        fs::write(dir.join("asset"), &bytes)?;
+        *bytes.last_mut().unwrap() = b'B';
+    }
+    let result = skills::handle(&cfg, "skills:diff", &json!(["demo", "cursor", "codex"]))?;
+    let file = result["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "asset")
+        .unwrap();
+    assert_eq!(file["status"], "modified");
+    assert_eq!(file["previewable"], false);
+    Ok(())
+}
+
+#[test]
+fn archives_cannot_write_outside_the_extraction_directory() -> Result<()> {
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, ZipWriter};
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("test.zip");
+    let dest = temp.path().join("extracted");
+    for entry in [
+        "../escape",
+        r"data\..\..\escape",
+        "data//file",
+        "data/./file",
+    ] {
+        let mut zip = ZipWriter::new(fs::File::create(&path)?);
+        zip.start_file(entry, SimpleFileOptions::default())?;
+        zip.write_all(b"unexpected")?;
+        zip.finish()?;
+        assert!(crate::zip_extract::extract(&path, &dest, 1024).is_err());
+        assert!(!temp.path().join("escape").exists());
+    }
+    Ok(())
+}

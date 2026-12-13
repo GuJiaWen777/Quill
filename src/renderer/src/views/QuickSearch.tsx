@@ -26,33 +26,17 @@ export default function QuickSearch(): React.ReactElement {
   useTheme()
 
   useEffect(() => {
-    let revision = 0
-    const reset = (): void => {
-      const current = ++revision
-      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current)
-      setPrompts(null)
-      setLoadFailed(false)
-      void window.aibench.prompts.list().then(
-        (items) => {
-          if (current !== revision) return
-          setPrompts(items.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) ||
-            (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '')))
-        },
-        () => { if (current === revision) setLoadFailed(true) }
-      )
-      setQuery('')
-      setSelected(0)
-      setFill(null)
-      setValues({})
-      setCopyState('idle')
-      window.setTimeout(() => searchRef.current?.focus(), 0)
-    }
-
-    reset()
-    const offOpened = window.aibench.quick.onOpened(reset)
+    let active = true
+    void window.aibench.prompts.list().then(
+      (items) => {
+        if (!active) return
+        setPrompts(items.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) ||
+          (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '')))
+      },
+      () => { if (active) setLoadFailed(true) }
+    )
     return () => {
-      revision++
-      offOpened()
+      active = false
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current)
     }
   }, [])

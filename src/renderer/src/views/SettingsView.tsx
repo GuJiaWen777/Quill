@@ -93,7 +93,7 @@ export default function SettingsView({ desktop, config, onSaved }: Props): React
     <div className="page-shell">
       <div className="content-scroll">
         <div className="max-w-5xl space-y-4">
-          {desktop && window.aibench.desktop && <DesktopSettings status={desktop} api={window.aibench.desktop} />}
+          {desktop && <DesktopSettings status={desktop} api={window.aibench.desktop} />}
           <section className="card space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

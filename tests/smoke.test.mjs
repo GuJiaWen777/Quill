@@ -9,16 +9,15 @@ import path from 'node:path'
 import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium } from 'playwright-core'
-import { migrate } from '../src/main/db-migrations.ts'
 
-const exe = path.resolve(process.env.AIBENCH_TEST_EXE || 'src-tauri/target/release/aibench-lite.exe')
+const exe = path.resolve(process.env.AIBENCH_TEST_EXE || 'lite/src-tauri/target/release/aibench-lite.exe')
 
-test('WebView2 loads Electron data, watches files, compares copies and persists changes', {timeout: 60000}, async (t) => {
+test('WebView2 loads legacy v1 data, watches files, compares copies and persists changes', {timeout: 60000}, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aibench-lite-test-'))
   const dbPath = path.join(root, 'aibench.db')
   const db = new DatabaseSync(dbPath)
-  migrate(db)
-  db.prepare('INSERT INTO prompts VALUES(?,?,?,?,?,?)').run('before', '来自 Electron', 'first', '["兼容"]', new Date().toISOString(), new Date().toISOString())
+  db.exec(fs.readFileSync(new URL('./fixtures/legacy-v1.sql', import.meta.url), 'utf8'))
+  db.prepare('INSERT INTO prompts VALUES(?,?,?,?,?,?)').run('before', '旧版提示词', 'first', '["兼容"]', new Date().toISOString(), new Date().toISOString())
   db.close()
   const frameworks = ['cursor', 'codex'].map((id) => ({
     id, name: id, path: path.join(root, '.' + id, 'skills'), builtIn: true
@@ -115,7 +114,7 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   await page.getByTestId('nav-prompts').click()
   await page.getByTitle('收藏', {exact:true}).click()
   await page.getByTitle('取消收藏').waitFor()
-  await page.getByText('来自 Electron',{exact:true}).click()
+  await page.getByText('旧版提示词',{exact:true}).click()
   await page.getByTestId('prompt-body').fill('second')
   await page.getByTestId('prompt-save').click()
   await page.waitForFunction(async()=> (await window.aibench.prompts.listRevisions('before')).length===1)
@@ -143,7 +142,7 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   picker.setDefaultTimeout(6000)
   await picker.locator('.quick-item').nth(21).waitFor({state:'attached'})
   assert.equal(await picker.locator('.quick-item').count(), 22)
-  assert.equal(await picker.locator('.quick-item-title').first().textContent(), '来自 Electron')
+  assert.equal(await picker.locator('.quick-item-title').first().textContent(), '旧版提示词')
   await picker.evaluate(() => {
     Object.defineProperty(navigator.clipboard, 'writeText', {
       value: async text => { document.body.dataset.clipboard = text }
@@ -161,7 +160,7 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   const opened = ctx.waitForEvent('page', {timeout:10000})
   const launch = spawn(exe, ['--quick'], {env})
   const [quick] = await Promise.all([opened, once(launch, 'exit')])
-  await quick.locator('.quick-item-title').filter({hasText:'来自 Electron'}).waitFor({timeout:6000})
+  await quick.locator('.quick-item-title').filter({hasText:'旧版提示词'}).waitFor({timeout:6000})
   assert.equal(await quick.locator('.quick-item-title').nth(1).textContent(), '选项 20')
   const closed = quick.waitForEvent('close', {timeout:5000})
   await quick.keyboard.press('Escape')
@@ -172,7 +171,7 @@ test('WebView2 loads Electron data, watches files, compares copies and persists 
   await page.getByText('选项 20',{exact:true}).waitFor()
   assert.equal(await page.locator('.prompt-row').count(), 1)
   await page.getByRole('group',{name:'Prompt 来源'}).getByText('收藏').click()
-  await page.getByText('来自 Electron',{exact:true}).waitFor()
+  await page.getByText('旧版提示词',{exact:true}).waitFor()
   assert.equal(await page.locator('.prompt-row').count(), 1)
 
   await page.getByRole('button',{name:'导入',exact:true}).click()

@@ -49,8 +49,7 @@ export function formatError(error: unknown, fallback = '操作失败，请重试
   for (const [code, message] of Object.entries(ERROR_MESSAGES)) {
     if (raw.includes(code)) return message
   }
-  const cleaned = raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '').trim()
-  return cleaned || fallback
+  return raw.trim() || fallback
 }
 
 export function showError(error: unknown, fallback?: string): void {

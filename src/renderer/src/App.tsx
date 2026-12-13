@@ -16,7 +16,6 @@ export default function App(): React.ReactElement {
   const [desktop, setDesktop] = useState<DesktopStatus>()
   useEffect(() => {
     const api = window.aibench.desktop
-    if (!api) return
     let revision = 0
     const refresh = (): void => {
       const id = ++revision

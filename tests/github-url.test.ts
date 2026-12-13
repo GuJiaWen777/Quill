@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { githubZipUrl, parseGithubUrl } from '../src/shared/github-url.ts'
+import { parseGithubUrl } from '../src/shared/github-url.ts'
 
 test('parses a repository root URL', () => {
   assert.deepEqual(parseGithubUrl('https://github.com/owner/repo'), {
@@ -67,15 +67,4 @@ test('rejects non-GitHub and insecure URLs', () => {
   for (const url of invalid) {
     assert.throws(() => parseGithubUrl(url), /GITHUB_URL_INVALID/, url)
   }
-})
-
-test('builds codeload zip URLs for HEAD and named refs', () => {
-  assert.equal(
-    githubZipUrl({ owner: 'owner', repo: 'repo', ref: 'HEAD', subdir: '' }),
-    'https://codeload.github.com/owner/repo/zip/HEAD'
-  )
-  assert.equal(
-    githubZipUrl({ owner: 'owner', repo: 'repo', ref: 'v1.0.0', subdir: '' }),
-    'https://codeload.github.com/owner/repo/zip/v1.0.0'
-  )
 })

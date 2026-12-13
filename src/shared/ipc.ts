@@ -1,3 +1,4 @@
+import type { GithubSource } from './github-url'
 import type {
   AppConfig,
   ArchiveRecord,
@@ -17,7 +18,7 @@ import type {
   SkillDetail,
   SkillDiff,
   SkillItem,
-  ThemeMode,
+  DesktopApi,
   UpdateSkillInput
 } from './types'
 
@@ -26,14 +27,21 @@ export interface FileFilter {
   extensions: string[]
 }
 
-/**
- * Single source of truth for every request/response IPC channel.
- *
- * The main process registers handlers through this map and the preload bridge
- * calls it through the same map, so a channel name, argument list or result
- * type cannot drift between the two sides without a compile error.
- */
+type DesktopRequest<K extends keyof DesktopApi> = {
+  args: Parameters<DesktopApi[K]>
+  result: Awaited<ReturnType<DesktopApi[K]>>
+}
+
+/** Requests accepted by the Tauri command dispatcher. */
 export interface IpcContract {
+  'desktop:status': DesktopRequest<'status'>
+  'desktop:set': DesktopRequest<'set'>
+  'desktop:openBackups': DesktopRequest<'openBackups'>
+  'desktop:check': DesktopRequest<'check'>
+  'desktop:releases': DesktopRequest<'releases'>
+  'prompts:previewImport': DesktopRequest<'preview'>
+  'prompts:import': DesktopRequest<'importRows'>
+
   'config:get': { args: []; result: AppConfig }
   'config:update': { args: [partial: Partial<AppConfig>]; result: AppConfig }
 
@@ -61,7 +69,7 @@ export interface IpcContract {
     args: [source: string, dirName: string, targets: string[]]
     result: InstallResult
   }
-  'marketplace:inspectGithub': { args: [url: string]; result: GithubPreview }
+  'marketplace:inspectGithub': { args: [source: GithubSource]; result: GithubPreview }
   'marketplace:installGithub': {
     args: [sessionId: string, dirNames: string[], frameworkIds: string[], overwrite?: boolean]
     result: InstallResult
@@ -118,21 +126,4 @@ export interface IpcContract {
 
   'shell:pickFile': { args: [filters?: FileFilter[]]; result: string | null }
   'shell:pickDirectory': { args: []; result: string | null }
-
-  'theme:get': { args: []; result: boolean }
-  'theme:setMode': { args: [mode: ThemeMode]; result: boolean }
 }
-
-export type IpcChannel = keyof IpcContract
-export type IpcArgs<C extends IpcChannel> = IpcContract[C]['args']
-export type IpcResult<C extends IpcChannel> = IpcContract[C]['result']
-
-/** Push channels sent from main to renderer. */
-export interface IpcEvents {
-  'skills:changed': []
-  'theme:changed': [isDark: boolean]
-  'quick:opened': []
-}
-
-export type IpcEvent = keyof IpcEvents
-export type IpcEventArgs<E extends IpcEvent> = IpcEvents[E]

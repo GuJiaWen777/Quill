@@ -11,7 +11,7 @@
 
 ## 2. Skill 体检（Lint）
 
-- 扩展 health-service：frontmatter 规范、description 是否足够具体、脚本风险、引用文件缺失、重复 Skill。
+- 扩展 `health.rs`：frontmatter 规范、description 是否足够具体、脚本风险、引用文件缺失、重复 Skill。
 - 每条问题给出文件位置与修复建议；可安全修复的项复用现有 fix 机制。
 - 与健康检查共用报告和界面。
 
