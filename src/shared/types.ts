@@ -251,6 +251,7 @@ export interface UpdateSkillInput {
 export type ImportRow = Pick<PromptItem, 'title' | 'body' | 'tags'>
 
 export interface DesktopStatus {
+  portable: boolean
   startup: 'off' | 'normal' | 'silent' | 'portable' | 'unknown' | 'other'
   shortcut: string
   registered: boolean

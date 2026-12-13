@@ -45,9 +45,9 @@ export default function DesktopSettings({ api, status }: Props): React.ReactElem
   const disabled = !!busy
   return (
     <section className="card desktop-options">
-      <h3>桌面偏好<span>更改立即生效</span></h3>
+      <h3>桌面偏好<span>{status.portable ? '便携版 · 数据保存在程序目录下的 data 文件夹' : '更改立即生效'}</span></h3>
       <div className="preference">
-        <div><strong>开机自启</strong><p>静默启动只保留托盘和快捷键。</p></div>
+        <div><strong>开机自启</strong><p>{status.portable ? '便携版不会修改系统启动项。' : '静默启动只保留托盘和快捷键。'}</p></div>
         <select className="input" aria-label="开机自启" value={status.startup}
           disabled={disabled || status.startup === 'portable' || status.startup === 'unknown'}
           onChange={(e) => {
@@ -59,7 +59,7 @@ export default function DesktopSettings({ api, status }: Props): React.ReactElem
           <option value="silent">静默启动</option>
           {status.startup === 'other' && <option disabled value="other">其他安装位置</option>}
           {status.startup === 'unknown' && <option value="unknown">无法读取启动项</option>}
-          {status.startup === 'portable' && <option value="portable">隔离配置不可用</option>}
+          {status.startup === 'portable' && <option value="portable">{status.portable ? '便携版不可用' : '隔离配置不可用'}</option>}
         </select>
       </div>
       <div className="preference">
@@ -85,8 +85,8 @@ export default function DesktopSettings({ api, status }: Props): React.ReactElem
       </div>
       <div className="preference">
         <div><strong>版本更新 · {status.version}</strong>
-          <p>{status.checkError || (status.available ? '发现 Lite ' + status.available :
-            status.lastCheck ? status.lastCheck + ' · 未发现更新的 Lite 安装包' : '从 GitHub 检查正式版，仅提示，不会自动安装。')}</p>
+          <p>{status.checkError || (status.available ? '发现 Quill ' + status.available :
+            status.lastCheck ? status.lastCheck + ' · 未发现更新的 Quill 版本' : '从 GitHub 检查正式版，仅提示，不会自动安装。')}</p>
         </div>
         <label><input type="checkbox" disabled={disabled} checked={status.autoCheck}
           onChange={() => void run('updates', () => api.set('autoCheck', !status.autoCheck))} />每天检查</label>

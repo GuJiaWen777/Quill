@@ -1,12 +1,20 @@
-# AIBench Lite
+# Quill
 
 Windows x64 桌面版，使用 Tauri 2、Rust、SQLite 和系统 WebView2。安装包只携带应用和加载器。电脑缺少 WebView2 时，安装程序会联网获取运行时。
 
-## 使用和迁移
+## 便携版
 
-运行 `release/AIBench-Lite-1.2.0-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `aibench-lite.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 AIBench Lite」或再次启动程序可以重开，托盘菜单也可以彻底退出。
+解压 `release/Quill-1.3.0-Portable-x64.zip` 后运行 `quill.exe`。需要可写目录及系统 WebView2 运行时。保留同目录的 `portable.txt` 和随附的 DLL，程序启动时通过该标记启用便携模式。设置中的「桌面偏好」会显示便携版，开机自启不可用。
 
-Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Lite 不会自动导入旧版数据库。两版共用已有 Skill 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
+- Prompt、设置、默认归档、默认导出、自动备份和 WebView2 数据保存在程序旁的 `data/` 文件夹。安装版和便携版各自保存数据，可以通过备份迁移。
+- 移动前从托盘退出并复制整个文件夹。切换 Windows 用户后，内置 Skill 默认路径会随用户目录调整。外部的 Skill 和自定义外部目录需要单独迁移。
+- 升级前退出应用，解压新 ZIP 覆盖程序文件，保留 `data/`。便携版检查更新时只匹配正式发布的 `-Portable-x64.zip`，安装版只匹配 `-Setup-x64.exe`。
+
+## 安装版与迁移
+
+运行 `release/Quill-1.3.0-Setup-x64.exe`。单击托盘图标、点击顶栏「快速复制」、按 `Ctrl+Shift+Space` 或执行 `quill.exe --quick`，都可以打开 Prompt 列表。点击条目或按回车复制，含变量时先填写。复制成功、失焦或按 Esc 时释放窗口。关闭主窗口后，右键托盘图标选择「打开 Quill」或再次启动程序可以重开，托盘菜单也可以彻底退出。
+
+Quill 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebView2 使用自己的本地缓存目录。Quill 不会自动导入 Electron 版数据库。两版共用已有 Skill 目录，对已安装 Skill 的编辑、同步和归档都会影响磁盘上的文件。
 
 主窗口的标题栏支持拖动、双击最大化和还原。左上角按钮可收起侧栏。Skills 按目录名分组，展开后可选择具体副本。选择「只看差异」可检查内容不同的副本。「同步到全部差异副本」只更新已存在、内容不同且可写的目标。
 
@@ -14,23 +22,30 @@ Lite 使用 `%APPDATA%/AIBench Lite/` 保存数据库、配置和归档。WebVie
 
 在个人 Prompt 左侧点击星标即可收藏。快捷面板优先显示收藏，再按上次复制时间排序。只有成功复制才会记入最近使用。
 
+### 从 AIBench Lite 升级
+
+旧版的更新检查只识别以 `AIBench-Lite-` 开头的文件。首次切换请手动获取 Quill，从托盘退出旧版，再按原来的使用方式升级。
+
+- **安装版** Windows 会将两个名称列为不同应用。先卸载 AIBench Lite，保留应用数据，再安装 Quill。Quill 直接沿用原来的数据目录。原先启用了开机自启的用户需要在「设置 → 桌面偏好」中重新开启。
+- **便携版** 将新版解压到原目录，保留 `data/`，以后启动 `quill.exe`。旧的 `aibench-lite.exe` 可移除。
+
+Quill 会识别旧版自动备份，并将新旧文件一起计入最近 7 份。后续可在 Quill 内检查更新，安装包需手动安装，目前未签名。
+
 ### 从 Electron 迁移
 
 1. 在 Electron 版的「设置 → 备份与恢复」中导出备份，然后从托盘退出旧版，释放全局快捷键。
-2. 在 Lite 的「设置 → 备份与恢复」中选择旧版 zip，核对 Prompt、分类、历史版本和归档数量。原机迁移可取消「恢复已安装 Skill」。
-3. 恢复设置时沿用当前 Lite 归档目录，避免覆盖原应用归档。若选择恢复 Skill，文件会写到恢复开始前配置的 Framework 目录，默认跳过已存在的副本。恢复前的数据快照保留在 `restore-safety/`。
-4. 回退时从托盘退出 Lite，打开旧版即可继续使用原数据库。两份数据库互相独立，切换前先备份新增内容。
-
-Lite 检测到新版后会提示下载。安装包需手动安装，目前未签名。
+2. 在 Quill 的「设置 → 备份与恢复」中选择旧版 zip，核对 Prompt、分类、历史版本和归档数量。原机迁移可取消「恢复已安装 Skill」。
+3. 恢复设置时沿用当前 Quill 归档目录，避免覆盖原应用归档。若选择恢复 Skill，文件会写到恢复开始前配置的 Framework 目录，默认跳过已存在的副本。恢复前的数据快照保留在 `restore-safety/`。
+4. 回退时从托盘退出 Quill，打开旧版即可继续使用原数据库。两份数据库互相独立，切换前先备份新增内容。
 
 ## 桌面偏好
 
 在「设置 → 桌面偏好」中打开需要的功能。开机自启、每日自动备份和每天检查更新默认关闭。
 
-- 开机自启可选择登录 Windows 后打开主窗口或静默驻留托盘。也可以执行 `aibench-lite.exe --silent`。设置 `AIBENCH_USER_DATA` 的隔离实例不会修改 Windows 启动项。
+- 开机自启可选择登录 Windows 后打开主窗口或静默驻留托盘。也可以执行 `quill.exe --silent`。设置 `AIBENCH_USER_DATA` 的隔离实例不会修改 Windows 启动项。
 - 点击快捷键，按住 Ctrl 或 Alt，再按字母、数字、空格或 F1–F12，可同时按 Shift。Esc 取消。新组合键被占用时保留原设置。
 - 自动备份在开启时、启动时和运行期间每半小时检查一次，每个本地日期最多生成一份。点击「打开目录」可查看 `auto-backups/` 中最近 7 份自动备份。备份包含 Prompt 数据库、应用配置和归档。备份已安装的 Skill 请使用手动备份。桌面偏好保存在本机 `desktop.json`，不随备份恢复。
-- 可手动检查更新或启用每天检查，仅提示 GitHub 正式发布中版本更高的 `AIBench-Lite-<版本>-Setup-x64.exe`，不会自动安装。
+- 可手动检查更新或启用每天检查，仅提示 GitHub 正式发布中版本更高的对应版本，不会自动安装。
 
 ## 批量导入 Prompt
 
@@ -55,7 +70,7 @@ npm test
 npm run test:e2e
 ```
 
-`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 都生成 Windows 安装包，不上传。构建后 `preview` 可直接运行。`npm run test:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Lite。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
+`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 生成 Windows 安装包和便携 ZIP，不上传。仅构建便携版可用 `npm run portable`，然后运行 `npm run test:portable` 验证。打包 ZIP 使用 Windows 自带的 `tar.exe`。构建后 `preview` 可直接运行。`npm run test:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Quill。可设置 `AIBENCH_TEST_EXE` 指向另一个待测程序。
 
 ## 代码结构
 

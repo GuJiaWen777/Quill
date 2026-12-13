@@ -20,7 +20,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut};
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const ENTRY: &str = "AIBench Lite";
+const ENTRY: &str = "Quill (jiawen)";
 const RELEASES: &str = "https://github.com/GuJiaWen777/AIBench/releases";
 
 pub(super) fn startup_command(exe: &Path, silent: bool) -> String {
@@ -31,8 +31,8 @@ pub(super) fn startup_command(exe: &Path, silent: bool) -> String {
     )
 }
 
-fn startup() -> Result<&'static str> {
-    if env::var_os("AIBENCH_USER_DATA").is_some() {
+fn startup(portable: bool) -> Result<&'static str> {
+    if portable || env::var_os("AIBENCH_USER_DATA").is_some() {
         return Ok("portable");
     }
     let value: String = match RegKey::predef(HKEY_CURRENT_USER)
@@ -53,9 +53,9 @@ fn startup() -> Result<&'static str> {
     })
 }
 
-fn set_startup(mode: &str) -> Result<()> {
+fn set_startup(mode: &str, portable: bool) -> Result<()> {
     ensure!(matches!(mode, "off" | "normal" | "silent"), "启动方式无效");
-    ensure!(startup()? != "portable", "隔离配置不修改系统启动项");
+    ensure!(startup(portable)? != "portable", "隔离配置不修改系统启动项");
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN)?;
     if mode == "off" {
         if let Err(e) = key.delete_value(ENTRY) {
@@ -134,7 +134,7 @@ impl Preferences {
     fn apply(&mut self, app: &AppHandle, root: &Path, key: &str, value: &Value) -> Result<()> {
         let mut next = self.clone();
         match key {
-            "startup" => return set_startup(text(value)?),
+            "startup" => return set_startup(text(value)?, app.state::<State>().portable),
             "autoBackup" => next.auto_backup = value.as_bool().context("备份选项无效")?,
             "autoCheck" => next.auto_check = value.as_bool().context("更新选项无效")?,
             "shortcut" => {
@@ -172,44 +172,45 @@ impl Preferences {
     }
 }
 
-pub fn newest(releases: &Value) -> Result<Option<Version>> {
+pub fn newest(releases: &Value, portable: bool) -> Result<Option<Version>> {
     let list = releases.as_array().context("GitHub 返回的版本列表无效")?;
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    let suffix = if portable {
+        "-Portable-x64.zip"
+    } else {
+        "-Setup-x64.exe"
+    };
     Ok(list
         .iter()
         .filter(|r| r["draft"] == false && r["prerelease"] == false)
         .flat_map(|r| r["assets"].as_array().into_iter().flatten())
         .filter_map(|a| {
             let name = a["name"].as_str()?;
-            let version = name
-                .strip_prefix("AIBench-Lite-")?
-                .strip_suffix("-Setup-x64.exe")?;
+            let version = name.strip_prefix("Quill-")?.strip_suffix(suffix)?;
             Version::parse(version).ok()
         })
         .filter(|v| v.pre.is_empty() && v > &current)
         .max())
 }
 
-fn fetch_release() -> Result<Option<Version>> {
+fn fetch_release(portable: bool) -> Result<Option<Version>> {
     let agent = ureq::AgentBuilder::new()
         .tls_connector(Arc::new(native_tls::TlsConnector::new()?))
         .timeout(Duration::from_secs(15))
         .build();
     let response = agent
         .get("https://api.github.com/repos/GuJiaWen777/AIBench/releases?per_page=50")
-        .set(
-            "User-Agent",
-            concat!("AIBench-Lite/", env!("CARGO_PKG_VERSION")),
-        )
+        .set("User-Agent", concat!("Quill/", env!("CARGO_PKG_VERSION")))
         .call()
         .context("无法访问 GitHub，请稍后重试")?;
-    newest(&serde_json::from_reader(
-        response.into_reader().take(4 << 20),
-    )?)
+    newest(
+        &serde_json::from_reader(response.into_reader().take(4 << 20))?,
+        portable,
+    )
 }
 
 fn check_release(state: &State) {
-    let result = fetch_release();
+    let result = fetch_release(state.portable);
     let mut prefs = state.desktop.lock().unwrap();
     prefs.check_error = result.as_ref().err().map(ToString::to_string);
     if let Ok(version) = result {
@@ -257,7 +258,8 @@ pub fn handle(app: &AppHandle, state: &State, ch: &str, args: &Value) -> Result<
         "desktop:status" => {
             let prefs = state.desktop.lock().unwrap().clone();
             return Ok(json!({
-                "startup":startup().unwrap_or("unknown"),
+                "portable":state.portable,
+                "startup":startup(state.portable).unwrap_or("unknown"),
                 "shortcut":prefs.shortcut,
                 "registered":app.global_shortcut().is_registered(prefs.shortcut.as_str()),
                 "version":env!("CARGO_PKG_VERSION"),

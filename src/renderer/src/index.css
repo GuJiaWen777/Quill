@@ -120,8 +120,8 @@ select:focus-visible {
 .sidebar[data-collapsed=true] :is(span, strong) { display: none; }
 .brand, .top-nav, .crumbs, .caption-controls, .quick-launch { display: flex; align-items: center; }
 .brand, .top-nav { user-select: none; height: 48px; }
-.brand { gap: 8px; padding-left: 2px; margin-bottom: 10px; }
-.brand strong { font-size: 15px; letter-spacing: -.025em; pointer-events: none; }
+.brand { gap: 8px; justify-content: space-between; padding-left: 2px; margin-bottom: 10px; }
+.brand strong { display: flex; align-items: center; gap: 7px; margin-left: 5px; font-size: 17px; letter-spacing: -.025em; pointer-events: none; }
 .top-nav { padding-left: 14px; gap: 14px; }
 .crumbs { pointer-events: none; gap: 10px; min-width: 0; white-space: nowrap; }
 .crumbs > * { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -752,7 +752,6 @@ body.quick-body {
 
 .quick-shell {
   height: 100vh;
-  padding: 10px;
 }
 
 .quick-panel {
@@ -763,7 +762,6 @@ body.quick-body {
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: var(--shadow-panel);
 }
 
 .quick-search {

@@ -16,7 +16,7 @@ function run(program, ...args) {
 const action = process.argv[2]
 const output = 'lite/src-tauri/target/release'
 if (action === 'preview') {
-  run(resolve(output, 'aibench-lite.exe'))
+  run(resolve(output, 'quill.exe'))
   process.exit(0)
 }
 const gnu = execFileSync('rustc', ['-vV'], { env, encoding: 'utf8' }).includes('host: x86_64-pc-windows-gnu')
@@ -27,25 +27,30 @@ if (action !== 'bundle') {
   run(process.execPath, 'node_modules/vite/bin/vite.js', 'build')
   run('cargo', action === 'test' ? 'test' : 'build', ...cargo)
 }
-if (action !== 'test') {
-  // The Windows GNU target loads the Microsoft WebView2 loader dynamically.
-  const config = {}
-  if (gnu) {
-    if (!existsSync(join(output, 'WebView2Loader.dll'))) throw Error('Missing WebView2Loader.dll')
-    config.bundle = { resources: { 'target/release/WebView2Loader.dll': 'WebView2Loader.dll' } }
-  }
-  if (action === 'dev') {
-    run(resolve(output, 'aibench-lite.exe'))
-  } else {
-    // Tauri resolves its configuration and bundle resources from the native project.
-    execFileSync(process.execPath, [cli, 'bundle', '--ci', '--bundles', 'nsis', '--config', JSON.stringify(config)], {
-      cwd: resolve('lite'), env, stdio: 'inherit'
-    })
-    const { productName, version } = JSON.parse(readFileSync('lite/src-tauri/tauri.conf.json', 'utf8'))
-    mkdirSync('release', { recursive: true })
-    copyFileSync(
-      join(output, 'bundle/nsis', `${productName}_${version}_x64-setup.exe`),
-      `release/AIBench-Lite-${version}-Setup-x64.exe`
-    )
-  }
+if (action === 'test') process.exit(0)
+if (action === 'dev') {
+  run(resolve(output, 'quill.exe'))
+  process.exit(0)
 }
+
+const { productName, version } = JSON.parse(readFileSync('lite/src-tauri/tauri.conf.json', 'utf8'))
+const prefix = 'release/' + productName + '-' + version
+const loader = 'WebView2Loader.dll'
+if (gnu && !existsSync(join(output, loader))) throw Error('Missing ' + loader)
+mkdirSync('release', { recursive: true })
+
+// Only package the executable, its loader and the portable-mode marker, never user data.
+const portable = prefix + '-Portable-x64.zip'
+run('tar.exe', '-a', '-cf', resolve(portable), '-C', resolve(output),
+  'quill.exe', ...(gnu ? [loader] : []), '-C', resolve('lite'), 'portable.txt')
+console.log('Portable:', portable)
+if (action === 'portable') process.exit(0)
+
+const config = gnu ? { bundle: { resources: { ['target/release/' + loader]: loader } } } : {}
+execFileSync(process.execPath, [cli, 'bundle', '--ci', '--bundles', 'nsis', '--config', JSON.stringify(config)], {
+  cwd: resolve('lite'), env, stdio: 'inherit'
+})
+copyFileSync(
+  join(output, 'bundle/nsis', productName + '_' + version + '_x64-setup.exe'),
+  prefix + '-Setup-x64.exe'
+)

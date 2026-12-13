@@ -44,6 +44,8 @@ pub struct Config {
     pub theme: String,
     #[serde(default)]
     pub codex_paths_checked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portable_location: Option<(PathBuf, PathBuf)>,
 }
 impl Config {
     pub fn fw(&self, id: &str) -> Result<&Framework> {
@@ -80,6 +82,7 @@ impl Config {
         .collect();
         let mut cfg = Self {
             codex_paths_checked: false,
+            portable_location: None,
             frameworks,
             archive_path: root.join("archive"),
             export_path: root.join("exports/prompts"),
@@ -89,6 +92,38 @@ impl Config {
         cfg.save(root)?;
         Ok(cfg)
     }
+    // Paths remain absolute for the file APIs. Rebase local data and built-in
+    // framework paths only when the portable folder or Windows profile changes.
+    pub fn prepare_portable(&mut self, root: &Path) -> Result<()> {
+        let home = PathBuf::from(env::var_os("USERPROFILE").context("找不到用户主目录")?);
+        if let Some((old_root, old_home)) = &self.portable_location {
+            if old_root == root && old_home == &home {
+                return Ok(());
+            }
+            let relocate = |path: &mut PathBuf| {
+                if let Ok(relative) = path.strip_prefix(old_root) {
+                    *path = root.join(relative);
+                }
+            };
+            relocate(&mut self.archive_path);
+            relocate(&mut self.export_path);
+            for fw in &mut self.frameworks {
+                if (fw.built_in || fw.id == "codex-local")
+                    && fw.path.starts_with(old_home)
+                    && !fw.path.starts_with(old_root)
+                {
+                    fw.path = home.join(fw.path.strip_prefix(old_home)?);
+                } else {
+                    relocate(&mut fw.path);
+                }
+            }
+            self.codex_paths_checked = false;
+            self.discover_codex();
+        }
+        self.portable_location = Some((root.to_path_buf(), home));
+        self.save(root)
+    }
+
     // Only augment the standard layout. An explicitly customized root is authoritative.
     fn discover_codex(&mut self) {
         if self.codex_paths_checked {

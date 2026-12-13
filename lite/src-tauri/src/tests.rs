@@ -166,14 +166,18 @@ fn automatic_backups_rotate_only_after_success() -> Result<()> {
     daily(1)?;
     fs::write(dest.join("manual.zip"), "keep")?;
     prompts::handle(root, &cfg, "prompts:create", &json!(["demo", "body", []]))?;
-    daily(1)?;
     let first = dest.join("AIBench-Lite-auto-2026-12-01.zip");
+    let renamed = dest.join("Quill-auto-2026-12-01.zip");
+    fs::rename(&renamed, &first)?;
+    assert_eq!(backup::last_backup(root).as_deref(), Some("2026-12-01"));
+    daily(1)?;
+    assert!(!renamed.exists());
     assert_eq!(backup::inspect(&first)?["manifest"]["counts"]["prompts"], 0);
     for day in 2..=8 {
         daily(day)?;
     }
     assert!(!first.exists());
-    let last = backup::inspect(&dest.join("AIBench-Lite-auto-2026-12-08.zip"))?;
+    let last = backup::inspect(&dest.join("Quill-auto-2026-12-08.zip"))?;
     assert_eq!(last["manifest"]["counts"]["prompts"], 1);
     assert_eq!(last["manifest"]["includeSkills"], false);
     cfg.archive_path = root.to_path_buf();
@@ -185,23 +189,34 @@ fn automatic_backups_rotate_only_after_success() -> Result<()> {
 }
 
 #[test]
-fn only_new_stable_lite_installers_are_offered() -> Result<()> {
+fn only_new_stable_quill_packages_are_offered() -> Result<()> {
     let releases = json!([
-        {"draft":false,"prerelease":false,"assets":[{"name":"AIBench-99.0.0-Setup-x64.exe"},{"name":"AIBench-Lite-1.0.0-Setup-x64.exe"}]},
-        {"draft":true,"prerelease":false,"assets":[{"name":"AIBench-Lite-98.0.0-Setup-x64.exe"}]},
-        {"draft":false,"prerelease":true,"assets":[{"name":"AIBench-Lite-97.0.0-Setup-x64.exe"}]}
+        {"draft":false,"prerelease":false,"assets":[{"name":"AIBench-99.0.0-Setup-x64.exe"},{"name":"Quill-1.0.0-Setup-x64.exe"}]},
+        {"draft":true,"prerelease":false,"assets":[{"name":"Quill-98.0.0-Setup-x64.exe"}]},
+        {"draft":false,"prerelease":true,"assets":[{"name":"Quill-97.0.0-Setup-x64.exe"}]}
     ]);
-    assert_eq!(crate::desktop::newest(&releases)?, None);
+    assert_eq!(crate::desktop::newest(&releases, false)?, None);
     let mut releases = releases;
-    releases[0]["assets"] = json!([{"name":"AIBench-Lite-9.9.0-Setup-x64.exe"},{"name":"AIBench-Lite-9.10.0-Setup-x64.exe"}]);
+    releases[0]["assets"] =
+        json!([{"name":"Quill-9.9.0-Setup-x64.exe"},{"name":"Quill-9.10.0-Setup-x64.exe"}]);
     assert_eq!(
-        crate::desktop::newest(&releases)?.unwrap().to_string(),
+        crate::desktop::newest(&releases, false)?
+            .unwrap()
+            .to_string(),
         "9.10.0"
     );
-    let exe = std::path::Path::new(r"C:\Program Files\AIBench Lite\aibench-lite.exe");
+    assert_eq!(crate::desktop::newest(&releases, true)?, None);
+    releases[0]["assets"][1]["name"] = json!("Quill-9.10.0-Portable-x64.zip");
+    assert_eq!(
+        crate::desktop::newest(&releases, true)?
+            .unwrap()
+            .to_string(),
+        "9.10.0"
+    );
+    let exe = std::path::Path::new(r"C:\Program Files\Quill\quill.exe");
     assert_eq!(
         crate::desktop::startup_command(exe, true),
-        r#""C:\Program Files\AIBench Lite\aibench-lite.exe" --silent"#
+        r#""C:\Program Files\Quill\quill.exe" --silent"#
     );
     Ok(())
 }

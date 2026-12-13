@@ -30,6 +30,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 struct State {
     root: PathBuf,
+    portable: bool,
     desktop: Mutex<desktop::Preferences>,
     watcher: Mutex<Option<RecommendedWatcher>>,
     staging: marketplace::Staging,
@@ -89,10 +90,12 @@ fn quick(app: &AppHandle) -> tauri::Result<()> {
         return w.destroy();
     }
     WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("index.html?quick=1".into()))
-        .title("快速复制 Prompt")
+        .title("Quill · 快速复制 Prompt")
         .inner_size(680., 460.)
         .resizable(false)
         .decorations(false)
+        .shadow(false)
+        .transparent(true)
         .always_on_top(true)
         .skip_taskbar(true)
         .center()
@@ -209,12 +212,34 @@ async fn request(app: AppHandle, channel: String, args: Value) -> Result<Value, 
 }
 
 fn main() {
+    // Set these before starting Tauri or WebView2. Explicit test profiles take precedence.
+    let exe = env::current_exe().expect("无法确定应用目录");
+    let mut profile = env::var_os("AIBENCH_USER_DATA").map(PathBuf::from);
+    let portable = exe.with_file_name("portable.txt").is_file() && profile.is_none();
+    if portable {
+        let root = exe.with_file_name("data");
+        if let Err(e) =
+            std::fs::create_dir_all(&root).and_then(|_| tempfile::tempfile_in(&root).map(drop))
+        {
+            rfd::MessageDialog::new()
+                .set_title("Quill 便携版")
+                .set_description(format!(
+                    "无法写入 {}。请完整解压到可写目录后再启动。\n{e}",
+                    root.display()
+                ))
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+            return;
+        }
+        env::set_var("WEBVIEW2_USER_DATA_FOLDER", root.join("webview"));
+        profile = Some(root);
+    }
     let start_quick = env::args_os().skip(1).any(|arg| arg == "--quick");
     let mut context = tauri::generate_context!();
     // Portable/test profiles must not forward their commands to the user's instance.
-    if let Some(profile) = env::var_os("AIBENCH_USER_DATA") {
+    if let Some(profile) = &profile {
         use sha2::{Digest, Sha256};
-        let key = Sha256::digest(profile.as_encoded_bytes());
+        let key = Sha256::digest(profile.as_os_str().as_encoded_bytes());
         context
             .config_mut()
             .identifier
@@ -242,30 +267,36 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![request])
         .setup(move |app| {
-            let root = env::var_os("AIBENCH_USER_DATA")
-                .map(PathBuf::from)
-                .unwrap_or(app.path().data_dir()?.join("AIBench Lite"));
-            let cfg = Config::load(&root)?;
+            let root = match profile {
+                Some(root) => root,
+                // Keep existing installations on their original data directory.
+                None => app.path().data_dir()?.join("AIBench Lite"),
+            };
+            let mut cfg = Config::load(&root)?;
+            if portable {
+                cfg.prepare_portable(&root)?;
+            }
             data::db(&root)?;
             let desktop = desktop::Preferences::load(&root);
             let _ = app.global_shortcut().register(desktop.shortcut.as_str());
             app.manage(State {
                 desktop: Mutex::new(desktop),
                 root,
+                portable,
                 watcher: Mutex::new(None),
                 staging: Mutex::new(None),
                 data_lock: RwLock::new(()),
             });
             watch(app.handle(), &cfg)?;
             let menu = MenuBuilder::new(app)
-                .text("open", "打开 AIBench Lite")
+                .text("open", "打开 Quill")
                 .text("quick", "快速复制 Prompt")
                 .separator()
                 .text("quit", "退出")
                 .build()?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().context("缺少应用图标")?.clone())
-                .tooltip("AIBench Lite · 左键快速复制，右键打开菜单")
+                .tooltip("Quill · 左键快速复制，右键打开菜单")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -306,7 +337,7 @@ fn main() {
             }
         })
         .build(context)
-        .expect("无法启动 AIBench Lite")
+        .expect("无法启动 Quill")
         .run(|_, event| {
             if let tauri::RunEvent::ExitRequested {
                 api, code: None, ..

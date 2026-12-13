@@ -166,6 +166,10 @@ pub fn restore(root: &Path, cfg: &Config, file: &Path, opts: &Value) -> Result<V
         next = Config::load(&data)?;
         // Restoring an Electron backup must never replace the old app's archive.
         next.archive_path = cfg.archive_path.clone();
+        if cfg.portable_location.is_some() || next.portable_location.is_some() {
+            next.export_path = cfg.export_path.clone();
+            next.portable_location = cfg.portable_location.clone();
+        }
     }
     let snapshot_dir = root
         .join("restore-safety")
@@ -233,9 +237,9 @@ pub fn handle(root: &Path, cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
         ),
         "backup:create" => {
             let file = rfd::FileDialog::new()
-                .add_filter("AIBench", &["zip"])
+                .add_filter("Quill", &["zip"])
                 .set_file_name(format!(
-                    "AIBench-{}.zip",
+                    "Quill-{}.zip",
                     chrono::Local::now().format("%Y%m%d-%H%M%S")
                 ))
                 .save_file();
@@ -251,13 +255,14 @@ pub fn handle(root: &Path, cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
     }
 }
 
-const AUTO_PREFIX: &str = "AIBench-Lite-auto-";
+const AUTO_PREFIX: &str = "Quill-auto-";
+const LEGACY_PREFIX: &str = "AIBench-Lite-auto-";
 
 pub fn backup_dir(root: &Path) -> PathBuf {
     root.join("auto-backups")
 }
 
-fn snapshots(root: &Path) -> Result<Vec<NaiveDate>> {
+fn snapshots(root: &Path) -> Result<Vec<(NaiveDate, PathBuf)>> {
     let dir = backup_dir(root);
     if !dir.exists() {
         return Ok(vec![]);
@@ -271,14 +276,17 @@ fn snapshots(root: &Path) -> Result<Vec<NaiveDate>> {
         let name = entry.file_name();
         let Some(date) = name
             .to_str()
-            .and_then(|s| s.strip_prefix(AUTO_PREFIX))
+            .and_then(|s| {
+                s.strip_prefix(AUTO_PREFIX)
+                    .or_else(|| s.strip_prefix(LEGACY_PREFIX))
+            })
             .and_then(|s| s.strip_suffix(".zip"))
         else {
             continue;
         };
         if let Ok(day) = date.parse::<NaiveDate>() {
             if day.to_string() == date {
-                dates.push(day);
+                dates.push((day, entry.path()));
             }
         }
     }
@@ -288,8 +296,8 @@ fn snapshots(root: &Path) -> Result<Vec<NaiveDate>> {
 
 pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
     let dir = backup_dir(root);
-    let path = |d: NaiveDate| dir.join(format!("{AUTO_PREFIX}{d}.zip"));
-    if path(today).is_file() {
+    let path = dir.join(format!("{AUTO_PREFIX}{today}.zip"));
+    if path.is_file() || dir.join(format!("{LEGACY_PREFIX}{today}.zip")).is_file() {
         return Ok(());
     }
     fs::create_dir_all(&dir)?;
@@ -305,14 +313,14 @@ pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
     let staged = temp.path().join("snapshot.zip");
     create(root, &config, &staged, false)?;
     inspect(&staged)?;
-    fs::rename(staged, path(today))?;
+    fs::rename(staged, path)?;
     // Only rotate files in the managed directory after a successful snapshot.
-    for date in snapshots(root)?.into_iter().rev().skip(7) {
-        fs::remove_file(path(date))?;
+    for (_, file) in snapshots(root)?.into_iter().rev().skip(7) {
+        fs::remove_file(file)?;
     }
     Ok(())
 }
 
 pub fn last_backup(root: &Path) -> Option<String> {
-    snapshots(root).ok()?.last().map(ToString::to_string)
+    snapshots(root).ok()?.last().map(|(day, _)| day.to_string())
 }

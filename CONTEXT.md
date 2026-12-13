@@ -1,4 +1,4 @@
-# AIBench
+# Quill
 
 本地桌面工具，用于统一管理各 Agent 框架已安装的 Skill，以及个人常用 Prompt。
 
@@ -61,7 +61,7 @@ Prompt 正文中以 `{{name}}` 标记的变量，复制时弹窗填写并替换�
 _Avoid_: 模板变量（泛称）, 参数
 
 **Export Directory**:
-Prompt 导出 Markdown 的目标文件夹，默认为 `%APPDATA%/AIBench/exports/prompts/`，用户可在设置中修改。
+Prompt 导出 Markdown 的目标文件夹，默认为 `%APPDATA%/AIBench Lite/exports/prompts/`，用户可在设置中修改。
 _Avoid_: 备份目录, 输出路径
 
 **Backup**:
@@ -97,7 +97,7 @@ Prompts 视图中的弹窗编辑器：编辑标题、分类和正文，顶部可
 _Avoid_: 详情页, 侧边栏编辑
 
 **Data Directory**:
-App 存放本地数据库、配置和 Archive 的根目录，默认为 `%APPDATA%/AIBench/`。
+App 存放本地数据库、配置和 Archive 的根目录，默认为 `%APPDATA%/AIBench Lite/`。
 _Avoid_: 安装目录, 用户目录
 
 **Rescan**:

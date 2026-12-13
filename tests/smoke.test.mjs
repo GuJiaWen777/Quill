@@ -10,10 +10,10 @@ import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium } from 'playwright-core'
 
-const exe = path.resolve(process.env.AIBENCH_TEST_EXE || 'lite/src-tauri/target/release/aibench-lite.exe')
+const exe = path.resolve(process.env.AIBENCH_TEST_EXE || 'lite/src-tauri/target/release/quill.exe')
 
 test('WebView2 loads legacy v1 data, watches files, compares copies and persists changes', {timeout: 60000}, async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aibench-lite-test-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quill-test-'))
   const dbPath = path.join(root, 'aibench.db')
   const db = new DatabaseSync(dbPath)
   db.exec(fs.readFileSync(new URL('./fixtures/legacy-v1.sql', import.meta.url), 'utf8'))
@@ -71,7 +71,7 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   const wake = spawn(exe, [], {env})
   await once(wake, 'exit', {signal:AbortSignal.timeout(10000)})
   for (let i=0;i<120;i++) {
-    if (proc.exitCode!==null) throw Error('Lite exited with code ' + proc.exitCode)
+    if (proc.exitCode!==null) throw Error('Quill exited with code ' + proc.exitCode)
     if (await fetch(endpoint+'/json/version').then(r=>r.ok).catch(()=>false)) break
     await delay(120)
   }

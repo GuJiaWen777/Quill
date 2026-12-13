@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { DesktopStatus, Framework } from '@shared/types'
+import quillIcon from '../../../../lite/src-tauri/icons/icon.png'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
@@ -62,9 +63,9 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
     <>
       <aside className="sidebar" data-collapsed={collapsed}>
         <div className="brand" data-tauri-drag-region="">
+          <strong><img src={quillIcon} alt="" width="24" height="24" draggable={false} />Quill</strong>
           <button className="icon-btn" onClick={toggle} aria-expanded={!collapsed}
             title={collapsed ? '展开侧栏' : '收起侧栏'}><PromptIcon name="sidebar" /></button>
-          <strong>AIBench</strong>
         </div>
         <nav className="nav-tabs" aria-label="资源库">
           {navigate('skills')}
