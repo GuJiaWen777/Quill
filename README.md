@@ -1,75 +1,113 @@
-# Quill
+<p align="center">
+  <img src="lite/src-tauri/icons/icon.png" width="64" height="64" alt="">
+</p>
 
-<img src="docs/brand/quill.png" width="88" alt="Quill 孔雀青羽毛图标">
+<h1 align="center">Quill</h1>
 
-本地管理 Agent Skill 和个人 Prompt 的 Windows x64 桌面工具。使用 Tauri 2、系统 WebView2、React 和 SQLite。
+<p align="center">
+  在 Windows 上快速复制常用 Prompt，统一管理多个 AI 工具的 Skill。
+</p>
 
-## 快速开始
+<p align="center">
+  <a href="https://github.com/GuJiaWen777/Quill/releases/latest"><strong>下载最新版</strong></a>
+  &nbsp; · &nbsp; <a href="#快速复制">快速复制</a>
+  &nbsp; · &nbsp; <a href="#管理-skill">管理 Skill</a>
+  &nbsp; · &nbsp; <a href="lite/README.md#安装版与迁移">迁移指南</a>
+</p>
 
-从 [GitHub Releases](https://github.com/GuJiaWen777/Quill/releases/latest) 下载最新版，或在本地构建后打开 `release/` 目录。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/quick-search-dark.png">
+    <img src="docs/screenshots/quick-search.png" width="680" alt="Quill 快捷面板，收藏的 Prompt 排在前面，可按标题、正文或分类搜索">
+  </picture>
+</p>
 
-- **便携版** 完整解压 `Quill-1.3.0-Portable-x64.zip` 到可写目录，保留 `portable.txt` 和随附的 DLL，双击 `quill.exe`。数据在同目录的 `data/` 中。需要系统已安装 WebView2。
-- **安装版** 运行 `Quill-1.3.0-Setup-x64.exe`。缺少 WebView2 时会联网获取运行时，数据保存在 `%APPDATA%/AIBench Lite/`。
+## 下载与安装
 
-单击托盘图标或按 `Ctrl+Shift+Space` 打开 Prompt 列表，选择一条即可复制。关闭主窗口后仍可使用托盘。右键托盘图标可以重新打开主窗口或退出。
+Quill 支持 **Windows x64**，使用系统 WebView2。Prompt、设置和归档都保存在本机。
 
-AIBench Lite 已更名为 Quill。首次升级需手动获取对应版本，保留原数据即可。安装版、便携版和早期 Electron 版的升级步骤见[迁移指南](lite/README.md#从-aibench-lite-升级)。
+| [v1.3.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.3.0) | 如何启动 | 数据位置 |
+| --- | --- | --- |
+| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Setup-x64.exe) · 3.68 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\AIBench Lite` |
+| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Portable-x64.zip) · 4.89 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
 
-## 开发与测试
+**从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](lite/README.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](lite/README.md#从-electron-迁移)。
 
-需要 Node.js 22.18+、Rust stable、Windows x64 编译工具链和 WebView2。所有命令均在仓库根目录执行。
+## 快速复制
+
+1. 单击系统托盘里的羽毛图标，或按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> 打开快捷面板。
+2. 输入关键词，用 <kbd>↑</kbd> <kbd>↓</kbd> 选择，按 <kbd>Enter</kbd> 复制。也可以直接单击一条 Prompt。
+3. 回到聊天窗口或编辑器，按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴。
+
+第一次打开时，可以用内置示例试试。关闭主窗口后，快捷面板仍可用。要修改快捷键，请打开「设置 → 桌面偏好」。
+
+### 把常用 Prompt 存成模板
+
+在「Prompts → 新建 Prompt」中，用双花括号标出每次会变化的内容。比如把下面这段保存为「写一份发布说明」。
+
+```text
+为{{产品}} {{版本}} 撰写一份面向{{读者}}的更新说明。
+根据提交记录概括本次更新的影响，分别列出新增功能、改进和修复。
+如果升级需要手动操作，请写清楚具体步骤。
+```
+
+下次选中它时，Quill 会先让你填写三个变量。按回车即可复制填好的正文，原模板保持不变。
+
+<p align="center">
+  <img src="docs/screenshots/quick-fill.png" width="560" alt="在快捷面板填写产品、版本和读者，按回车复制发布说明模板">
+</p>
+
+<details>
+<summary>查看 Prompt 列表、分类和编辑器</summary>
+
+点击星标收藏常用 Prompt。快捷面板会把收藏放在前面，同组内最近复制的排在前面。已有模板可从 [Markdown 或 JSON 批量导入](lite/README.md#批量导入-prompt)。
+
+![Prompt 列表中的收藏、最近使用、分类和复制入口](docs/screenshots/prompts.png)
+
+点击标题编辑正文和分类。每条 Prompt 最多保留 50 个历史版本，可在「历史」中对比和恢复。
+
+![编辑发布说明模板，左侧自动列出正文中的三个占位符](docs/screenshots/prompt-editor.png)
+
+</details>
+
+## 管理 Skill
+
+Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`code-review` 装在 Codex CLI、Claude Code 和 Cursor 中，一眼就能看到三份内容是否一致。也支持 Hermes、OpenClaw 和自定义目录。
+
+![Skill 列表按目录名分组，显示安装平台以及一致、有差异和单平台状态](docs/screenshots/skills.png)
+
+选择「只看差异」，展开一行即可比较两个平台上的文件。确认改动后，在编辑器中保存要保留的版本，再同步到其他副本。目录链接只读。
+
+<details>
+<summary>查看同一份 Skill 在两个平台上的差异</summary>
+
+图中的 `code-review` 在 Claude Code 下多了一个 `tests.md` 文件，`SKILL.md` 里的检查范围也有变化。
+
+![对比 Codex CLI 和 Claude Code 中的 code-review，逐行显示新增和删除的内容](docs/screenshots/skill-diff.png)
+
+</details>
+
+<details>
+<summary>从 GitHub、ZIP 或本地文件夹安装 Skill</summary>
+
+在「Skills → 安装」中选择来源。从 GitHub 安装时，粘贴仓库地址或子目录链接，点击「获取预览」。展开「查看内容和文件」检查 `SKILL.md` 和文件清单，勾选目标平台后再安装。Quill 在安装时不会执行下载的脚本。
+
+![从 GitHub 子目录预览 frontend-design 并选择安装到 Codex CLI](docs/screenshots/github-install.png)
+
+</details>
+
+## 备份与更新
+
+- 在「设置 → 备份与恢复」中**导出备份**，可选择包含已安装的 Skill。每日自动备份只保存 Prompt、配置和归档，保留最近 7 份。
+- 在「设置 → 桌面偏好」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
+
+## 本地开发
+
+Quill 使用 Tauri 2、Rust、React 和 SQLite。需要 Node.js 22.18+、Rust stable、Windows x64 编译工具链和 WebView2。在仓库根目录运行以下命令。
 
 ```powershell
 npm ci
-npm run dev        # 编译并运行
-npm test           # TypeScript 工具函数和 Rust 后端测试
-npm run build      # 类型检查并生成安装包和便携 ZIP
-npm run portable   # 只生成便携 ZIP
-npm run test:e2e   # 使用已构建的程序和隔离数据运行 WebView2 测试
-npm run test:portable  # 解压便携包，移动目录后再次启动并验证数据
+npm run dev
 ```
 
-## 界面预览
-
-以下截图来自更名前的版本。
-
-![Skills 管理界面](docs/screenshots/skills.png)
-
-![Prompts 收藏与个人列表](docs/screenshots/prompts.png)
-
-![从 GitHub 安装 Skill](docs/screenshots/github-install.png)
-
-![Prompt 编辑详情](docs/screenshots/prompt-editor.png)
-
-![快速复制窗口](docs/screenshots/quick-search.png)
-
-## 功能
-
-- **Skills** 按目录名分组，侧栏按平台筛选并显示去重数量。展开一行可查看路径、打开目录、编辑或比较。安装菜单支持 GitHub、ZIP 和文件夹，也可以直接拖入文件。
-- **多目录与链接** 在设置中支持给每个平台添加目录。目录链接显示实际路径，链接入口只读，备份时仅打包普通目录。多个路径指向同一目录时显示「同一来源」。
-- **副本对比与同步** 后台比较各 Framework 下同名 Skill 的文件内容，默认只列出差异。选中文本文件后加载预览，二进制文件和超过 2 MiB 的文件仍参与比较。同步使用磁盘上已保存的内容。
-- **GitHub 安装** 粘贴仓库或 `/tree/` 子目录链接，预览 `SKILL.md`、文件列表和脚本后再安装到指定 Framework。应用不会执行下载内容。
-- **Prompts** 支持按标题、正文和分类搜索。点击标题编辑，点击行末的「复制」直接取用。空库会先展示六个示例，选择「使用模板」并保存后才写入个人库。支持分类、Markdown 导出和历史版本对比与恢复，每条保留 50 个版本。
-- **长文本对比** Skill 文件和 Prompt 历史版本支持折叠未改动行，展开后可分页查看全文。
-- **收藏和最近使用** 点击星标收藏个人 Prompt。快速复制优先显示收藏，同组内最近复制的排在前面。收藏和上次复制时间随数据库备份，不记录填写的变量。
-- **快速复制** 单击系统托盘图标、点击顶栏的「快速复制」或按 `Ctrl+Shift+Space` 打开列表。点击条目或按回车复制，遇到 `{{变量}}` 时可先填写。按 Esc 或点击窗外收起。关闭主窗口后仍可用，右键托盘图标可以重开主窗口或退出。
-- **桌面偏好** 支持登录 Windows 后打开主窗口或静默驻留托盘，可以修改快速复制的全局快捷键。开机自启、每日备份和每天检查更新默认关闭。
-- **批量导入** 支持多选 Markdown 和 JSON 文件，确认预览后导入。标题与正文均相同的记录会跳过，同名不同正文会保留。
-- **备份与恢复** 把 Prompt 数据库、设置与归档导出为单个 zip，可附带已安装 Skill。恢复前自动保存当前数据快照。
-- **健康检查** 只读扫描 Framework 路径、Skill 文件、归档记录和数据库，可修复部分问题。
-- **内置 Framework** Codex CLI、Cursor、Claude Code、Hermes、OpenClaw，也可添加自定义 Framework。
-- **设置** Framework 路径、归档目录、导出目录、浅色 / 深色 / 跟随系统主题。
-- **版本更新** 从 GitHub 检查对应的 Quill 正式版，由你决定何时下载和安装。
-
-## 代码结构
-
-| 路径 | 职责 |
-| --- | --- |
-| `src/renderer/src/` | React 主窗口、快捷面板和设置界面 |
-| `src/tauri.ts` | Tauri 调用、事件订阅、窗口控制和文件拖放 |
-| `src/shared/` | 类型、命令契约、GitHub 地址解析和文本处理 |
-| `lite/src-tauri/src/` | Rust 原生功能、SQLite、Skill 文件和备份 |
-| `lite/tools.mjs` | 编译、测试和 Windows 打包 |
-| `tests/` | Node 单元测试、旧版数据库样本和 WebView2 端到端测试 |
-
-修改命令时，同步检查 `src/shared/ipc.ts`、`src/tauri.ts` 和 Rust 处理函数。后端模块说明见[开发文档](lite/README.md#代码结构)，后续计划见 [TODO.md](TODO.md)。
+测试与打包命令见[开发指南](lite/README.md#开发)，后端模块见[代码结构](lite/README.md#代码结构)。
