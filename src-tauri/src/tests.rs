@@ -3,7 +3,7 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use std::fs;
 
-fn fixture() -> Result<(tempfile::TempDir, data::Config)> {
+pub(crate) fn fixture() -> Result<(tempfile::TempDir, data::Config)> {
     let temp = tempfile::tempdir()?;
     let mut cfg = data::Config::load(temp.path())?;
     for fw in &mut cfg.frameworks {

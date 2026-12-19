@@ -67,7 +67,8 @@ test('portable ZIP retains prompts and relocates data on a different Windows pro
   execFileSync('tar.exe', ['-xf', zip, '-C', first])
   const files = await fs.readdir(first)
   assert.ok(files.includes('portable.txt') && files.includes('quill.exe'))
-  assert.ok(files.every(f => ['portable.txt', 'quill.exe', 'WebView2Loader.dll'].includes(f)))
+  assert.ok(files.every(f => ['portable.txt', 'quill.exe', 'WebView2Loader.dll', 'GIT-NOTICES.txt'].includes(f)))
+  assert.match(await fs.readFile(path.join(first,'GIT-NOTICES.txt'),'utf8'), /libgit2 is Copyright/)
   await launch(first, temp, async page => {
     await page.evaluate(() => window.quill.prompts.create('便携测试', '移动后的正文', []))
   })

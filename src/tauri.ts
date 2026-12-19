@@ -12,7 +12,7 @@ function invoke<C extends keyof IpcContract>(
 }
 
 // Tauri broadcasts invalidations without values. Read current state on receipt.
-function subscribe(event: 'skills:changed' | 'theme:changed' | 'desktop:changed', callback: () => void) {
+function subscribe(event: 'skills:changed' | 'library:changed' | 'theme:changed' | 'desktop:changed', callback: () => void) {
   const off = listen(event, callback)
   return () => void off.then((stop) => stop())
 }
@@ -51,6 +51,12 @@ function subscribeSkills(callback: () => void): () => void {
 }
 
 const api: QuillApi = {
+  library: {
+    environment: () => invoke('library:environment'),
+    setup: target => invoke('library:setup', target),
+    run: command => invoke('library:run', command),
+    onChanged: callback => subscribe('library:changed', callback)
+  },
   desktop: {
     status: () => invoke('desktop:status'),
     set: (key, value) => invoke('desktop:set', key, value),
@@ -87,6 +93,13 @@ const api: QuillApi = {
     preview: (id, dirName, file, digest) => invoke('skills:preview', id, dirName, file, digest),
     sync: (source, dirName, targets) => invoke('skills:sync', source, dirName, targets),
     onChanged: subscribeSkills
+  },
+  updates: {
+    bind: async (id, name, url) => invoke('updates:bind', id, name, url === null ? null : parseGithubUrl(url)),
+    check: (sessionId) => invoke('updates:check', sessionId),
+    preview: (sessionId, token, path, digest) => invoke('updates:preview', sessionId, token, path, digest),
+    apply: (sessionId, tokens) => invoke('updates:apply', sessionId, tokens),
+    discard: (sessionId) => invoke('updates:discard', sessionId)
   },
   marketplace: {
     inspectGithub: async (url) => invoke('marketplace:inspectGithub', parseGithubUrl(url)),

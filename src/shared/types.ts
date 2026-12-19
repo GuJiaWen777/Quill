@@ -21,6 +21,7 @@ export interface SkillMeta {
 }
 
 export interface SkillItem {
+  github?: import('./github-url').GithubSource
   linked?: boolean
   realPath?: string
   dirName: string
@@ -201,6 +202,21 @@ export interface InstallResult {
   conflicts: InstallConflict[]
 }
 
+export interface UpstreamCheck {
+  frameworkId: string
+  dirName: string
+  status: 'current' | 'available' | 'local' | 'conflict' | 'failed'
+  token?: string
+  diff?: SkillDiff
+  error?: string
+}
+
+export interface UpstreamResult {
+  updates: Record<string, string>
+  installed: string[]
+  failed: { token: string; error: string }[]
+}
+
 export interface GithubSkillFile {
   path: string
   size: number
@@ -276,7 +292,73 @@ export interface DesktopApi {
   importRows: (rows: ImportRow[]) => Promise<{ added: number; skipped: number }>
 }
 
+export interface LibraryEntry {
+  frameworkId: string
+  dirName: string
+  hash: string
+  origin?: { client: string; linkedTo?: string; version?: string; commit?: string; templates: string[] }
+  binding?: { source: import('./github-url').GithubSource; baseline: string }
+}
+
+export interface RestoreTarget {
+  key: string
+  frameworkId: string
+  expected: string | null
+}
+
+export interface MigrationPreview {
+  token: string
+  entries: Record<string, LibraryEntry>
+  groups: Record<string, string[]>
+  warnings: string[]
+}
+
+export type SyncTools = { git: boolean; manager: boolean; gh: boolean }
+export type SetupLink = 'git' | 'gh' | 'new'
+export type LibraryStart = 'local' | 'import' | 'sync'
+export type LibraryCommand = (
+  | { op: 'importPreview'; path: string; personal: string }
+  | { op: 'importApply'; path: string; personal: string; name: string; keys: string[]; token: string }
+  | { op: 'status' | 'disconnect' }
+  | { op: 'login'; manager?: boolean }
+  | { op: 'saveUpdates'; updates: Record<string, string> }
+  | { op: 'switch' | 'create' | 'copy'; name: string }
+  | { op: 'save'; keys: string[]; message: string }
+  | { op: 'auto'; enabled: boolean; keys: string[] }
+  | { op: 'version'; id: string }
+  | { op: 'restore'; id: string; targets: RestoreTarget[] }
+  | { op: 'connect' | 'push'; remote: string }
+  | { op: 'pull' | 'keepAndPull'; remote: string; name: string }
+) & { active?: string; head?: string }
+
+export interface LibraryState {
+  path: string
+  active: string
+  profiles: string[]
+  auto: boolean
+  remote: string
+  account: string
+  checkedAt: string
+  sync: 'offline' | 'unknown' | 'empty' | 'synced' | 'unpublished' | 'ahead' | 'behind' | 'diverged'
+  history: { id: string; time: string; message: string }[]
+  live: Record<string, LibraryEntry>
+  saved: Record<string, LibraryEntry>
+  blocked: { key: string; error: string }[]
+  error: string
+  message: string
+  preview?: Record<string, LibraryEntry>
+  result?: { installed: string[]; failed: { key: string; error: string }[] }
+  branches?: string[]
+  migration?: MigrationPreview
+}
+
 export interface QuillApi {
+  library: {
+    environment: () => Promise<SyncTools>
+    setup: (target: SetupLink) => Promise<void>
+    run: (command: LibraryCommand) => Promise<LibraryState>
+    onChanged: (callback: () => void) => () => void
+  }
   desktop: DesktopApi
   windowControls: {
     minimize: () => Promise<void>
@@ -336,6 +418,13 @@ export interface QuillApi {
     deleteCategory: (name: string) => Promise<PromptCategory[]>
     exportOne: (id: string) => Promise<string>
     exportAll: () => Promise<string[]>
+  }
+  updates: {
+    bind: (frameworkId: string, dirName: string, url: string | null) => Promise<void>
+    check: (sessionId: string) => Promise<UpstreamCheck[]>
+    preview: (sessionId: string, token: string, path: string, digest: string) => Promise<string>
+    apply: (sessionId: string, tokens: string[]) => Promise<UpstreamResult>
+    discard: (sessionId: string) => Promise<void>
   }
   marketplace: {
     inspectGithub: (url: string) => Promise<GithubPreview>

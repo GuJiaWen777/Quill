@@ -96,6 +96,8 @@ pub struct Framework {
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub frameworks: Vec<Framework>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skill_sources: Vec<crate::updates::Binding>,
     pub archive_path: PathBuf,
     pub export_path: PathBuf,
     pub theme: String,
@@ -141,6 +143,7 @@ impl Config {
             codex_paths_checked: false,
             portable_location: None,
             frameworks,
+            skill_sources: Vec::new(),
             archive_path: root.join("archive"),
             export_path: root.join("exports/prompts"),
             theme: "system".into(),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { AppConfig, DesktopStatus } from '@shared/types'
+import type { AppConfig, DesktopStatus, LibraryStart } from '@shared/types'
 import TopNav, { type ViewId } from './components/TopNav'
+import LibraryView from './views/LibraryView'
 import ArchiveView from './views/ArchiveView'
 import SkillsView from './views/SkillsView'
 import PromptsView from './views/PromptsView'
@@ -9,6 +10,8 @@ import { useTheme } from './lib/useTheme'
 
 export default function App(): React.ReactElement {
   const [view, setView] = useState<ViewId>('skills')
+  const [start, setStart] = useState<LibraryStart>('local')
+  const openLibrary = (goal: LibraryStart) => { setStart(goal); setView('library') }
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [platform, setPlatform] = useState('all')
   const [config, setConfig] = useState<AppConfig | null>(null)
@@ -48,10 +51,11 @@ export default function App(): React.ReactElement {
 
   return (
     <div className="app-shell">
-      <TopNav desktop={desktop} current={view} onChange={setView} frameworks={config.frameworks}
+      <TopNav desktop={desktop} current={view} onChange={next => { setStart('local'); setView(next) }} frameworks={config.frameworks}
         platform={platform} onPlatform={setPlatform} counts={counts} />
       <main className="app-main">
-        {view === 'skills' && <SkillsView config={config} platform={platform} onCounts={setCounts} />}
+        {view === 'skills' && <SkillsView openLibrary={openLibrary} config={config} platform={platform} onCounts={setCounts} />}
+        {view === 'library' && <LibraryView start={start} config={config} />}
         {view === 'archive' && <ArchiveView config={config} />}
         {view === 'prompts' && <PromptsView />}
         {view === 'settings' && <SettingsView desktop={desktop} config={config} onSaved={reloadConfig} />}

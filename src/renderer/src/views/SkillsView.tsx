@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppConfig,
   CreateSkillInput,
+  LibraryStart,
   SkillCopy,
   SkillDetail,
   SkillDiff,
@@ -10,18 +11,29 @@ import type {
 import Modal from '../components/Modal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import GithubInstallDialog from '../components/GithubInstallDialog'
+import SkillUpdates from '../components/SkillUpdates'
 import SkillDiffView from '../components/SkillDiffView'
 import { ChevronRightIcon, PromptIcon, SearchIcon } from '../components/icons'
 import SkillLibrary from '../components/SkillLibrary'
 import { showError } from '../lib/errors'
 
 interface Props {
+  openLibrary: (goal: LibraryStart) => void
   config: AppConfig
   platform: string
   onCounts: (counts: Record<string, number>) => void
 }
 
-export default function SkillsView({ config, platform, onCounts }: Props): React.ReactElement {
+export default function SkillsView({ config, platform, onCounts, openLibrary }: Props): React.ReactElement {
+  const [welcome, setWelcome] = useState(() => !localStorage.getItem('quill.welcome.done'))
+  function dismiss() {
+    localStorage.setItem('quill.welcome.done', '1')
+    setWelcome(false)
+  }
+  function begin(goal: LibraryStart) {
+    dismiss()
+    openLibrary(goal)
+  }
   const roots = config.frameworks.filter((fw) => (fw.platformId ?? fw.id) === platform)
   const frameworkId = roots.length === 1 ? roots[0].id : 'all'
   const [target, setTarget] = useState('')
@@ -53,6 +65,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
   const [copyError, setCopyError] = useState(false)
   const [diff, setDiff] = useState<SkillDiff | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [updatesOpen, setUpdatesOpen] = useState(false)
   const [githubOpen, setGithubOpen] = useState(false)
   const [frameworkPrompt, setFrameworkPrompt] = useState<'create' | 'zip' | 'folder' | 'drop' | null>(null)
   const [removeTarget, setRemoveTarget] = useState<SkillItem | null>(null)
@@ -339,6 +352,7 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
         <button type="button" className="icon-btn ml-auto" title="刷新" onClick={() => void load()}>
           <PromptIcon name="refresh" />
         </button>
+        <button className="btn-secondary" onClick={() => setUpdatesOpen(true)}>上游更新</button>
         <div ref={installRef} className="relative">
           <button className="btn-secondary" aria-expanded={installOpen} onClick={() => setInstallOpen(!installOpen)}>
             安装 <PromptIcon name="down" />
@@ -356,6 +370,16 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
         </button>
       </header>
       <div className="content-scroll">
+        {welcome && !loading && <section aria-label="快速开始" className="quick-start">
+          <div className="mr-auto">
+            <h2 className="font-semibold">快速开始 · 已发现 {skills.length} 个副本</h2>
+            <p className="library-note">{skills.length ? '本地保存无需登录。' : '可先安装 Skill，或在设置中添加目录。'}随时可从「版本库」继续。</p>
+          </div>
+          <button className="btn-secondary" onClick={() => begin('local')}>本地备份</button>
+          <button className="btn-secondary" onClick={() => begin('import')}>导入已有仓库</button>
+          <button className="btn-secondary" onClick={() => begin('sync')}>从 GitHub 恢复</button>
+          <button className="btn-ghost" onClick={dismiss}>跳过</button>
+        </section>}
         {loading ? <p role="status">正在读取 Skill…</p> : (
           <SkillLibrary skills={skills} roots={roots.map((fw) => fw.id)} search={search} differences={differences}
             reset={() => { setSearch(''); setDifferences(false) }}
@@ -531,6 +555,9 @@ export default function SkillsView({ config, platform, onCounts }: Props): React
         </Modal>
       )}
 
+      {updatesOpen && (
+        <SkillUpdates openSync={() => openLibrary('sync')} skills={skills} refresh={() => load(true)} onClose={() => setUpdatesOpen(false)} />
+      )}
       {githubOpen && (
         <GithubInstallDialog
           config={config}

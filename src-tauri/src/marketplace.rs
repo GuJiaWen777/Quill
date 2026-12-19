@@ -7,8 +7,8 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
     fs::File,
-    io::{self, Read},
-    path::PathBuf,
+    io::{Read, Write},
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -20,14 +20,50 @@ const SCRIPT_EXTENSIONS: &[&str] = &[
     "bin",
 ];
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GithubSource {
+    pub owner: String,
+    pub repo: String,
+    #[serde(rename = "ref")]
+    pub branch: String,
+    pub subdir: String,
+}
+
+impl GithubSource {
+    pub fn validate(&self) -> Result<()> {
+        for s in [&self.owner, &self.repo, &self.branch] {
+            ensure!(
+                s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                    && segment(s).is_ok(),
+                "GITHUB_URL_INVALID"
+            );
+        }
+        if !self.subdir.is_empty() {
+            for s in self.subdir.split('/') {
+                segment(s).context("GITHUB_URL_INVALID")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 pub struct Session {
+    source: GithubSource,
+    repo_root: PathBuf,
     id: String,
     _dir: tempfile::TempDir,
     sources: Vec<(String, PathBuf)>,
 }
 pub type Staging = Mutex<Option<Session>>;
 
-pub fn handle(cfg: &Config, staging: &Staging, ch: &str, a: &Value) -> Result<Value> {
+pub fn handle(
+    root: &Path,
+    cfg: &mut Config,
+    staging: &Staging,
+    ch: &str,
+    a: &Value,
+) -> Result<Value> {
     if ch == "marketplace:inspectGithub" {
         return inspect(staging, &a[0]);
     }
@@ -52,6 +88,26 @@ pub fn handle(cfg: &Config, staging: &Staging, ch: &str, a: &Value) -> Result<Va
     let targets = names(&a[2])?;
     ensure!(!targets.is_empty(), "GITHUB_NO_FRAMEWORK");
     let result = skills::install(cfg, &sources, &targets, a[3] == true, false)?;
+    for (name, path) in &sources {
+        let mut source = session.source.clone();
+        source.subdir = path
+            .strip_prefix(&session.repo_root)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let hash = skills::digest(&skills::files(path)?);
+        for id in &targets {
+            if result["installed"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(format!("{id}:{name}")))
+            {
+                crate::updates::set_source(cfg, id, name, Some((source.clone(), hash.clone())));
+            }
+        }
+    }
+    if result["installed"] != json!([]) {
+        cfg.save(root)?;
+    }
     if result["conflicts"] == json!([]) {
         *lock = None;
     }
@@ -59,50 +115,74 @@ pub fn handle(cfg: &Config, staging: &Staging, ch: &str, a: &Value) -> Result<Va
 }
 
 fn inspect(staging: &Staging, src: &Value) -> Result<Value> {
-    let part = |s: &str| -> Result<()> {
-        ensure!(
-            s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                && segment(s).is_ok(),
-            "GITHUB_URL_INVALID"
-        );
-        Ok(())
-    };
-    let owner = text(&src["owner"])?;
-    let repo = text(&src["repo"])?;
-    let branch = text(&src["ref"])?;
-    for p in [owner, repo, branch] {
-        part(p)?;
-    }
-    let sub = text(&src["subdir"])?;
+    let source: GithubSource = serde_json::from_value(src.clone())?;
+    let (dir, repo_root) = download(&source, Duration::from_secs(60), || true)?;
+    preview(staging, source, dir, repo_root)
+}
+
+pub(crate) fn download(
+    source: &GithubSource,
+    timeout: Duration,
+    active: impl Fn() -> bool,
+) -> Result<(tempfile::TempDir, PathBuf)> {
+    source.validate()?;
+    let GithubSource {
+        owner,
+        repo,
+        branch,
+        ..
+    } = source;
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("repo.zip");
     let url = format!("https://codeload.github.com/{owner}/{repo}/zip/{branch}");
     let agent = ureq::AgentBuilder::new()
         .tls_connector(Arc::new(native_tls::TlsConnector::new()?))
-        .timeout(Duration::from_secs(60))
+        .timeout(timeout)
         .build();
     let response = agent.get(&url).call().context("GITHUB_DOWNLOAD_FAILED")?;
-    let limit = 100 << 20;
-    ensure!(
-        io::copy(
-            &mut response.into_reader().take(limit + 1),
-            &mut File::create(&file)?
-        )? <= limit,
-        "GITHUB_TOO_LARGE"
-    );
+    let mut reader = response.into_reader();
+    let mut output = File::create(&file)?;
+    let mut buf = vec![0; 128 * 1024];
+    let mut total = 0;
+    loop {
+        ensure!(active(), "GITHUB_SESSION_EXPIRED");
+        let n = reader.read(&mut buf).context("GITHUB_DOWNLOAD_FAILED")?;
+        if n == 0 {
+            break;
+        }
+        total += n;
+        ensure!(total <= 100 << 20, "GITHUB_TOO_LARGE");
+        output.write_all(&buf[..n])?;
+    }
+    drop(output);
     let unpack = dir.path().join("repo");
     extract(&file, &unpack, 256 << 20)?;
-    let mut base = dirs(&unpack)?
+    let repo_root = dirs(&unpack)?
         .into_iter()
         .next()
         .context("GITHUB_NO_SKILLS")?;
-    let mut fallback = repo;
-    for s in sub.split('/').filter(|s| !s.is_empty()) {
-        part(s)?;
-        base.push(s);
-        fallback = s;
-    }
+    Ok((dir, repo_root))
+}
+
+pub(crate) fn preview(
+    staging: &Staging,
+    source: GithubSource,
+    dir: tempfile::TempDir,
+    repo_root: PathBuf,
+) -> Result<Value> {
+    source.validate()?;
+    let GithubSource {
+        owner,
+        repo,
+        branch,
+        subdir: sub,
+    } = &source;
+    let base = repo_root.join(sub);
+    let fallback = if sub.is_empty() {
+        repo.as_str()
+    } else {
+        basename(&base)?
+    };
     let found = skills::roots(&base).context("GITHUB_NO_SKILLS")?;
     let mut truncated = found.len() > 50;
     let mut sources = vec![];
@@ -176,6 +256,8 @@ fn inspect(staging: &Staging, src: &Value) -> Result<Value> {
     *staging.lock().unwrap() = Some(Session {
         id,
         _dir: dir,
+        source,
+        repo_root,
         sources,
     });
     Ok(result)

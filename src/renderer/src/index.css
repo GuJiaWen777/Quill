@@ -1191,3 +1191,33 @@ html.dark .preference select.input { color-scheme: dark; }
   .prompt-library .command-header button { padding-inline: 9px; }
   .prompt-library .command-header .prompt-sources button { padding-inline: 0; }
 }
+
+/* Skill library */
+.library select.input { width: auto; max-width: 220px; }
+.library .row-item { padding: 12px 16px; font-size: 13px; }
+.library .row-title { font-size: 13px; }
+.library input[type=checkbox] { accent-color: var(--accent); }
+.library-intro { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.library-intro h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.library-intro p, .library-note { margin-top: 4px; font-size: 12px; line-height: 1.7; color: var(--text-2); }
+.library-box { padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.library-box h3, .library-box label { font-weight: 600; }
+.library-hint, .library-error { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.library-hint { background: var(--accent-soft); }
+.library-error { color: var(--danger); background: var(--danger-soft); }
+
+.quick-start, .library-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 16px;
+  background: var(--accent-soft);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.quick-start { margin-bottom: 14px; }
+.library-summary small { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.library-summary strong { color: var(--accent); }
+.library-summary[data-conflict=true] { background: var(--danger-soft); }
+.library-summary[data-conflict=true] strong { color: var(--danger); }

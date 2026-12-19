@@ -21,7 +21,7 @@ pub fn segment(s: &str) -> Result<&str> {
     Ok(s)
 }
 // Directory junctions and symlinks can both point outside an installation.
-fn linked(path: &Path) -> bool {
+pub(crate) fn linked(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -175,6 +175,16 @@ pub fn copy_tree(src: &Path, dest: &Path) -> Result<()> {
 }
 // Prepare the entire replacement beside the target before swapping directories.
 pub fn replace_tree(src: &Path, dest: &Path, overwrite: bool, archive: bool) -> Result<()> {
+    replace_checked(src, dest, overwrite, archive, |_, _| Ok(()))
+}
+
+pub(crate) fn replace_checked(
+    src: &Path,
+    dest: &Path,
+    overwrite: bool,
+    archive: bool,
+    commit: impl FnOnce(&Path, &Path) -> Result<()>,
+) -> Result<()> {
     let parent = dest.parent().context("INVALID_DIR_NAME")?;
     fs::create_dir_all(parent)?;
     let from = src.canonicalize()?;
@@ -208,6 +218,12 @@ pub fn replace_tree(src: &Path, dest: &Path, overwrite: bool, archive: bool) -> 
         }
         return Err(err.into());
     }
+    if let Err(err) = commit(&prev, dest) {
+        if fs::rename(dest, &next).is_err() || (prev.exists() && fs::rename(&prev, dest).is_err()) {
+            bail!("提交失败，原副本保留在 {}", stage.keep().display());
+        }
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -236,16 +252,29 @@ pub fn install(
 }
 
 const LIMIT: u64 = 2 * 1024 * 1024;
-struct FileInfo {
+pub(crate) struct FileInfo {
     hash: String,
     size: u64,
     binary: bool,
 }
-fn files(dir: &Path) -> Result<BTreeMap<String, FileInfo>> {
+pub(crate) type Files = BTreeMap<String, FileInfo>;
+pub(crate) fn files(dir: &Path) -> Result<Files> {
+    scan(dir, false)
+}
+pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
     let mut map = BTreeMap::new();
     let mut buf = vec![0; 128 * 1024];
     for entry in WalkDir::new(dir) {
         let entry = entry?;
+        if strict {
+            ensure!(
+                !linked(entry.path())
+                    && (entry.file_type().is_file() || entry.file_type().is_dir())
+                    && !entry.file_name().eq_ignore_ascii_case(".git")
+                    && !entry.file_name().eq_ignore_ascii_case(".archive.json"),
+                "UPDATE_PROTECTED"
+            );
+        }
         if !entry.file_type().is_file() {
             continue;
         }
@@ -277,6 +306,15 @@ fn files(dir: &Path) -> Result<BTreeMap<String, FileInfo>> {
     }
     Ok(map)
 }
+pub(crate) fn digest(tree: &Files) -> String {
+    let mut sum = Sha256::new();
+    for (name, f) in tree {
+        sum.update(name);
+        sum.update([0]);
+        sum.update(&f.hash);
+    }
+    format!("{:x}", sum.finalize())
+}
 fn copies(cfg: &Config, name: &str) -> Result<Value> {
     let mut list = vec![];
     for f in &cfg.frameworks {
@@ -300,13 +338,7 @@ fn copies(cfg: &Config, name: &str) -> Result<Value> {
                 c["contentHash"] = hash.clone();
                 continue;
             }
-            let mut sum = Sha256::new();
-            for (name, f) in files(&source)? {
-                sum.update(name);
-                sum.update([0]);
-                sum.update(f.hash);
-            }
-            c["contentHash"] = json!(format!("{:x}", sum.finalize()));
+            c["contentHash"] = json!(digest(&files(&source)?));
             hashes.insert(source, c["contentHash"].clone());
         }
     }
@@ -321,6 +353,12 @@ fn diff(name: &str, a: &Framework, b: &Framework) -> Result<Value> {
     };
     let left = scan(a)?;
     let right = scan(b)?;
+    let items = changes(&left, &right);
+    Ok(
+        json!({"dirName":name,"a":side(a),"b":side(b),"identical":items.iter().all(|v|v["status"]=="same"),"files":items}),
+    )
+}
+pub(crate) fn changes(left: &Files, right: &Files) -> Vec<Value> {
     let mut items = vec![];
     for key in left.keys().chain(right.keys()).collect::<BTreeSet<_>>() {
         let x = left.get(key);
@@ -337,11 +375,25 @@ fn diff(name: &str, a: &Framework, b: &Framework) -> Result<Value> {
             .all(|v| !v.binary && v.size <= LIMIT);
         items.push(json!({"path":key,"status":status,"aDigest":x.map(|f|&f.hash),"bDigest":y.map(|f|&f.hash),"aSize":x.map_or(0,|f|f.size),"bSize":y.map_or(0,|f|f.size),"previewable":preview}));
     }
-    Ok(
-        json!({"dirName":name,"a":side(a),"b":side(b),"identical":items.iter().all(|v|v["status"]=="same"),"files":items}),
-    )
+    items
 }
 
+pub(crate) fn archive_copy(cfg: &Config, f: &Framework, n: &str, dir: &Path) -> Result<PathBuf> {
+    let data = read(dir)?;
+    let stamp = Utc::now().timestamp_millis();
+    let mut key = format!("{stamp}-{n}");
+    if cfg.archive_path.join(&key).exists() {
+        key = format!("{stamp}-{}-{n}", uuid::Uuid::new_v4());
+    }
+    let dest = child(&cfg.archive_path, &key)?;
+    replace_tree(dir, &dest, false, false)?;
+    let record = json!({"id":key,"dirName":n,"removedFrom":f.name,"originalPath":dir,"removedAt":now(),"meta":data["meta"]});
+    write(
+        &dest.join(".archive.json"),
+        &serde_json::to_vec_pretty(&record)?,
+    )?;
+    Ok(dest)
+}
 pub fn archives(cfg: &Config) -> Result<Vec<Value>> {
     let mut records = vec![];
     for dir in dirs(&cfg.archive_path)? {
@@ -363,6 +415,22 @@ pub fn archives(cfg: &Config) -> Result<Vec<Value>> {
     Ok(records)
 }
 
+pub(crate) fn preview_file(dir: &Path, relative: &str, digest: &str) -> Result<Value> {
+    let path = dir.join(relative).canonicalize()?;
+    ensure!(
+        dir.join("SKILL.md").is_file() && path.starts_with(dir) && path.is_file(),
+        "INVALID_DIR_NAME"
+    );
+    let mut buf = vec![];
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut buf)?;
+    ensure!(
+        buf.len() <= LIMIT as usize && format!("{:x}", Sha256::digest(&buf)) == digest,
+        "SKILL_FILE_CHANGED"
+    );
+    Ok(json!(String::from_utf8_lossy(&buf)))
+}
 pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
     let id = || text(&a[0]);
     let fw = || cfg.fw(id()?);
@@ -373,13 +441,23 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
             let f = fw()?;
             let mut items = vec![];
             if f.path.is_dir() {
+                let sources: BTreeMap<_, _> = cfg
+                    .skill_sources
+                    .iter()
+                    .filter(|b| b.framework_id == f.id)
+                    .map(|b| (b.dir_name.as_str(), &b.source))
+                    .collect();
                 let mut entries = fs::read_dir(&f.path)?.collect::<std::io::Result<Vec<_>>>()?;
                 entries.sort_by_key(|entry| entry.file_name());
                 for entry in entries {
                     let dir = entry.path();
                     if dir.join("SKILL.md").is_file() {
-                        let item = detail(f, basename(&dir)?, false)?;
+                        let name = basename(&dir)?;
+                        let mut item = detail(f, name, false)?;
                         if !item.is_null() {
+                            if let Some(source) = sources.get(name) {
+                                item["github"] = json!(source);
+                            }
                             items.push(item);
                         }
                     }
@@ -420,15 +498,7 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
             let f = fw()?;
             let n = name()?;
             let dir = child(&f.path, n)?;
-            let data = read(&dir)?;
-            let key = format!("{}-{n}", Utc::now().timestamp_millis());
-            let dest = child(&cfg.archive_path, &key)?;
-            replace_tree(&dir, &dest, false, false)?;
-            let record = json!({"id":key,"dirName":n,"removedFrom":f.name,"originalPath":dir,"removedAt":now(),"meta":data["meta"]});
-            write(
-                &dest.join(".archive.json"),
-                &serde_json::to_vec_pretty(&record)?,
-            )?;
+            archive_copy(cfg, f, n, &dir)?;
             fs::remove_dir_all(dir)?;
             Ok(Value::Null)
         }
@@ -436,21 +506,7 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
         "skills:diff" => diff(id()?, cfg.fw(name()?)?, cfg.fw(text(&a[2])?)?),
         "skills:preview" => {
             let dir = fw()?.path.join(segment(name()?)?).canonicalize()?;
-            let path = dir.join(text(&a[2])?).canonicalize()?;
-            ensure!(
-                dir.join("SKILL.md").is_file() && path.starts_with(&dir) && path.is_file(),
-                "INVALID_DIR_NAME"
-            );
-            let mut buf = vec![];
-            fs::File::open(path)?
-                .take(LIMIT + 1)
-                .read_to_end(&mut buf)?;
-            ensure!(
-                buf.len() <= LIMIT as usize
-                    && format!("{:x}", Sha256::digest(&buf)) == text(&a[3])?,
-                "SKILL_FILE_CHANGED"
-            );
-            Ok(json!(String::from_utf8_lossy(&buf)))
+            preview_file(&dir, text(&a[2])?, text(&a[3])?)
         }
         "skills:sync" => {
             let n = name()?;

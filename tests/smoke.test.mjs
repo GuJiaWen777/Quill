@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core'
 
 const exe = path.resolve(process.env.QUILL_TEST_EXE || 'src-tauri/target/release/quill.exe')
 
-test('WebView2 loads legacy v1 data, watches files, compares copies and persists changes', {timeout: 60000}, async (t) => {
+test('WebView2 loads legacy v1 data, watches files, compares copies and persists changes', {timeout: process.env.QUILL_TEST_GITHUB_URL ? 340000 : 180000}, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quill-test-'))
   const dbPath = path.join(root, 'aibench.db')
   const db = new DatabaseSync(dbPath)
@@ -45,9 +45,14 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   const env = { ...process.env, QUILL_USER_DATA:root, WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=' + port }
   const proc = spawn(exe, ['--silent'], {env, stdio:'inherit'})
-  let browser
+  let browser, wake
   t.after(async () => {
     await browser?.close().catch(()=>{})
+    if (wake && wake.exitCode === null && wake.signalCode === null) {
+      const closed = once(wake, 'exit')
+      wake.kill()
+      await closed
+    }
     if (proc.exitCode===null && proc.signalCode===null) {
       const closed = once(proc,'exit')
       proc.kill()
@@ -65,10 +70,17 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
     }
   })
   const endpoint = 'http://127.0.0.1:' + port
-  await delay(1200)
+  // Wait until the first process owns the profile before sending the wake event.
+  const migrated = path.join(root, 'quill.db')
+  for (let i = 0; i < 200 && !fs.existsSync(migrated); i++) {
+    assert.equal(proc.exitCode, null)
+    await delay(100)
+  }
+  assert.ok(fs.existsSync(migrated), 'silent instance did not initialize its database')
+  await delay(300)
   assert.equal(proc.exitCode, null)
   assert.equal(await fetch(endpoint+'/json/version').then(r=>r.ok).catch(()=>false), false)
-  const wake = spawn(exe, [], {env})
+  wake = spawn(exe, [], {env})
   await once(wake, 'exit', {signal:AbortSignal.timeout(10000)})
   for (let i=0;i<120;i++) {
     if (proc.exitCode!==null) throw Error('Quill exited with code ' + proc.exitCode)
@@ -111,6 +123,113 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   await page.keyboard.press('Escape')
   fs.writeFileSync(path.join(frameworks[0].path,'review','SKILL.md'),'---\nname: external\ndescription: 自动刷新\n---\nnew')
   await page.getByText('external',{exact:true}).waitFor()
+  // Always exercise legacy manual binding offline. An optional public repository
+  // drives the full network, diff, selection and archive flow in this sandbox.
+  await page.getByRole('button',{name:'上游更新'}).click()
+  const updates = page.getByRole('dialog',{name:'上游更新'})
+  const check = updates.getByRole('button',{name:'检查全部更新'})
+  assert.ok(await check.isDisabled())
+  const row = updates.locator('li').filter({hasText:'review'}).filter({hasText:'cursor'})
+  await row.getByRole('button',{name:'绑定来源'}).click()
+  const url = updates.getByLabel('GitHub 来源链接')
+  await url.fill('https://invalid.example/skills')
+  await updates.getByText('保存来源').click()
+  await updates.getByRole('alert').filter({hasText:'链接无效'}).waitFor()
+  await url.fill(process.env.QUILL_TEST_GITHUB_URL || 'https://github.com/example/collection/tree/main/extensions/example')
+  await updates.getByText('保存来源').click()
+  await row.getByText('管理来源').waitFor()
+  assert.ok(await check.isEnabled())
+  const config = () => JSON.parse(fs.readFileSync(path.join(root,'config.json')))
+  assert.equal(config().skillSources.length,1)
+  assert.equal(config().skillSources[0].frameworkId,'cursor')
+  if (process.env.QUILL_TEST_GITHUB_URL) {
+    const other = path.join(frameworks[1].path,'review','SKILL.md')
+    const before = fs.readFileSync(other)
+    await check.click()
+    await updates.getByRole('status').filter({hasText:/可更新/}).waitFor({timeout:175000})
+    assert.equal(await row.getByText('可更新').count(),1,await row.innerText())
+    assert.ok(await updates.getByText('更新所选（0）').isDisabled())
+    await row.getByText('查看差异').click()
+    const diff = page.getByRole('dialog',{name:'差异 — review'})
+    await diff.getByRole('button',{name:/SKILL.md/}).click()
+    await diff.getByText('external',{exact:false}).last().waitFor()
+    await page.keyboard.press('Escape')
+    await row.getByRole('checkbox').check()
+    await updates.getByText('更新所选（1）').click()
+    await page.getByRole('button',{name:'确认更新'}).click()
+    await updates.getByText(/已更新 1 项，失败 0 项/).waitFor({timeout:15000})
+    await updates.getByText('保存本次更新（1）').click()
+    await updates.getByText(/已保存本次更新/).waitFor()
+    const snapshot = await page.evaluate(() => window.quill.library.run({op:'status'}))
+    assert.deepEqual(Object.keys(snapshot.saved), ['cursor:review'])
+    assert.equal(snapshot.saved['cursor:review'].hash, snapshot.live['cursor:review'].hash)
+    assert.equal(snapshot.sync, 'offline')
+    assert.equal(await updates.getByText('推送到 GitHub').count(),0)
+    assert.deepEqual(fs.readFileSync(other),before)
+    assert.ok(fs.readdirSync(path.join(root,'archive')).some(n=>n.endsWith('-review')))
+    assert.ok(!fs.readFileSync(path.join(frameworks[0].path,'review','SKILL.md'),'utf8').includes('name: external'))
+  }
+  await row.getByText('管理来源').click()
+  await row.getByText('解除绑定').click()
+  await updates.getByText(/已解除绑定/).waitFor()
+  assert.equal(config().skillSources,undefined)
+  await page.keyboard.press('Escape')
+
+  // Run the complete library workflow only against the isolated fixture.
+  page.setDefaultTimeout(20000)
+  const file = path.join(frameworks[0].path,'review','SKILL.md')
+  const saved = fs.readFileSync(file)
+  await page.getByTestId('nav-library').click()
+  const library = page.locator('.library')
+  await library.getByLabel('收录 cursor:review').check()
+  await library.getByLabel('版本说明').fill('端到端版本')
+  await library.getByText('保存版本（1）').click()
+  await library.getByText('已保存本地版本。').waitFor()
+  await library.getByText('复制方案').click()
+  await library.getByLabel('方案名称').fill('另一台设备')
+  await library.getByText('创建并切换').click()
+  await page.waitForFunction(() => document.querySelector('[aria-label="当前方案"]')?.value === '另一台设备')
+  await library.getByText('自动收录',{exact:true}).click()
+  await library.getByRole('button',{name:'开启自动收录'}).click()
+  await library.getByText(/已启用自动收录/).waitFor()
+  if (process.env.QUILL_TEST_AUTO_CAPTURE === '1') {
+    const added = path.join(frameworks[0].path,'outside-quill')
+    fs.mkdirSync(added)
+    fs.writeFileSync(path.join(added,'SKILL.md'),'---\nname: outside-quill\n---\nadded externally')
+    await library.getByText(/后台已更新版本库/).waitFor({timeout:130000})
+    const captured = await page.evaluate(() => window.quill.library.run({op:'status'}))
+    assert.ok(captured.saved['cursor:outside-quill'], captured.error)
+    assert.equal(captured.history[0].message,'自动收录')
+    await library.getByTitle('刷新版本库').click()
+    await library.getByLabel('收录 cursor:outside-quill').waitFor()
+    await page.waitForFunction(() => !document.querySelector('.library fieldset')?.disabled)
+    assert.equal(await library.getByLabel('收录 cursor:outside-quill').isChecked(),true)
+    assert.equal(await library.getByLabel('收录 codex:review').isChecked(),false)
+  }
+  await library.getByLabel('当前方案').selectOption('默认')
+  await page.waitForFunction(() => document.querySelector('[aria-label="当前方案"]')?.value === '默认' &&
+    !document.querySelector('.library fieldset')?.disabled)
+  assert.equal(await library.getByLabel('自动收录').isChecked(),false)
+  if (process.env.QUILL_TEST_AUTO_CAPTURE === '1') {
+    assert.equal(await library.getByLabel('收录 cursor:outside-quill').isChecked(),false)
+  }
+  assert.deepEqual(fs.readFileSync(file),saved)
+  fs.writeFileSync(file,'local change after snapshot')
+  await library.getByText('版本历史',{exact:true}).click()
+  await library.getByText('预览恢复').first().click()
+  const recovery = page.getByRole('dialog',{name:'预览恢复'})
+  const selection = recovery.getByLabel('恢复 cursor:review')
+  assert.equal(await selection.isChecked(),false)
+  await selection.check()
+  await recovery.getByText('恢复所选（1）').click()
+  await page.getByRole('button',{name:'确认恢复'}).click()
+  await library.getByText(/已恢复 1 项，失败 0 项/).waitFor()
+  assert.deepEqual(fs.readFileSync(file),saved)
+  await library.getByText('GitHub 同步',{exact:true}).click()
+  assert.equal(await library.getByLabel('已有的私有仓库').inputValue(),'')
+  assert.ok(await library.getByText('推送已保存版本').isDisabled())
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'library.json'))).active,'默认')
+  page.setDefaultTimeout(6500)
   await page.getByTestId('nav-prompts').click()
   await page.getByTitle('收藏', {exact:true}).click()
   await page.getByTitle('取消收藏').waitFor()

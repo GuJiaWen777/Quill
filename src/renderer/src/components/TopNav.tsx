@@ -4,7 +4,7 @@ import quillIcon from '../../../../src-tauri/icons/icon.png'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
-const pages = { skills: 'Skills', prompts: 'Prompts', archive: '归档', settings: '设置' }
+const pages = { skills: 'Skills', prompts: 'Prompts', archive: '归档', library: '版本库', settings: '设置' }
 export type ViewId = keyof typeof pages
 
 interface Props {
@@ -71,6 +71,7 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
           {navigate('skills')}
           {navigate('prompts')}
           {navigate('archive')}
+          {navigate('library')}
         </nav>
         {current === 'skills' && !collapsed && (
           <div className="platforms">

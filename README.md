@@ -5,14 +5,15 @@
 <h1 align="center">Quill</h1>
 
 <p align="center">
-  在 Windows 上快速复制常用 Prompt，统一管理多个 AI 工具的 Skill。
+  在 Windows 上管理多个 AI 工具的 Skill，按需更新、保存版本、换机恢复，也能快速复制常用 Prompt。
 </p>
 
 <p align="center">
   <a href="https://github.com/GuJiaWen777/Quill/releases/latest"><strong>下载最新版</strong></a>
   &nbsp; · &nbsp; <a href="#快速复制">快速复制</a>
   &nbsp; · &nbsp; <a href="#管理-skill">管理 Skill</a>
-  &nbsp; · &nbsp; <a href="docs/guide.md#安装版与迁移">迁移指南</a>
+  &nbsp; · &nbsp; <a href="#skill-版本库与换机">版本库与换机</a>
+  &nbsp; · &nbsp; <a href="docs/guide.md">使用指南</a>
 </p>
 
 <p align="center">
@@ -24,14 +25,14 @@
 
 ## 下载与安装
 
-Quill 支持 **Windows x64**，使用系统 WebView2。Prompt、设置和归档都保存在本机。
+**[Quill v1.8.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.8.0) · Windows x64**　日常使用推荐安装版。想先试用或随身携带数据，可选便携版。两种版本都能离线保存 Skill 版本，无需安装 Git 或登录 GitHub。
 
-| [v1.3.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.3.0) | 如何启动 | 数据位置 |
+| 下载 | 如何启动 | 默认数据位置 |
 | --- | --- | --- |
-| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Setup-x64.exe) · 3.68 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\AIBench Lite` |
-| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.3.0/Quill-1.3.0-Portable-x64.zip) · 4.89 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
+| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.8.0/Quill-1.8.0-Setup-x64.exe) · 4.31 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\Quill` |
+| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.8.0/Quill-1.8.0-Portable-x64.zip) · 5.71 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
 
-从 v1.3.1 起，安装版数据保存在 `%APPDATA%\Quill`。首次启动会迁移 v1.3.0 和 AIBench Lite 使用的旧目录。便携版继续使用程序旁的 `data`。
+**从 Quill v1.3.0 升级**时，先从托盘退出旧版。安装版首次启动会迁移旧数据目录，便携版请保留 `data` 文件夹。详见[升级与迁移](docs/guide.md#从-quill-v130-升级)。
 
 **从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](docs/guide.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](docs/guide.md#从-electron-迁移)。
 
@@ -78,6 +79,8 @@ Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`cod
 
 ![Skill 列表按目录名分组，显示安装平台以及一致、有差异和单平台状态](docs/screenshots/skills.png)
 
+在「Skills → 上游更新」中批量检查已绑定的 GitHub 公开来源。逐文件核对差异后，勾选需要更新的副本。Quill 会先归档旧版，跳过本地有修改的副本。点「保存本次更新」可将成功项写入当前方案，其他副本沿用上次保存的内容。详见[检查 Skill 上游更新](docs/guide.md#检查-skill-上游更新)。
+
 选择「只看差异」，展开一行即可比较两个平台上的文件。确认改动后，在编辑器中保存要保留的版本，再同步到其他副本。目录链接只读。
 
 <details>
@@ -98,8 +101,23 @@ Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`cod
 
 </details>
 
+## Skill 版本库与换机
+
+首次打开「Skills」时，可以选择「本地备份」「导入已有仓库」或「从 GitHub 恢复」。跳过引导后，随时可以从「版本库」进入。
+
+![Quill 版本库中，日常工作方案已保存 9 个副本，另有两项本地修改待保存](docs/screenshots/library.png)
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 保存当前环境 | 在「本地方案」勾选副本，点「保存版本」。开启「自动收录」后，每分钟检查当前方案，只在本地保存。 |
+| 导入已有仓库 | 选择[导入仓库](docs/guide.md#导入已有仓库)，核对来源和目标，导入独立方案。原仓库和已安装文件保持原样。 |
+| 回滚或换机 | 在旧设备上确认推送。在新设备上拉取方案，然后从「版本历史」预览恢复。默认只勾选缺失项。 |
+
+[GitHub 私有同步](docs/guide.md#版本库与换机)需要 Git for Windows，可使用随附的 Git 凭据管理器或 GitHub CLI。每次推送都会包含该方案的**完整历史**，包括后来移除的文件。首次推送前请检查是否含凭据和个人信息。
+
 ## 备份与更新
 
+- Skill 版本历史单独保存在本机，常规 ZIP 备份不含这部分历史。离线换机请按[版本库与换机](docs/guide.md#版本库与换机)复制版本库和方案配置。
 - 在「设置 → 备份与恢复」中**导出备份**，可选择包含已安装的 Skill。每日自动备份只保存 Prompt、配置和归档，保留最近 7 份。
 - 在「设置 → 桌面偏好」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
 

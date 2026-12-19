@@ -39,14 +39,16 @@ const loader = 'WebView2Loader.dll'
 if (gnu && !existsSync(join(output, loader))) throw Error('Missing ' + loader)
 mkdirSync('release', { recursive: true })
 
-// Only package the executable, its loader and the portable-mode marker, never user data.
+// Only package the executable, its loader, notices and the portable-mode marker, never user data.
 const portable = prefix + '-Portable-x64.zip'
 run('tar.exe', '-a', '-cf', resolve(portable), '-C', resolve(output),
-  'quill.exe', ...(gnu ? [loader] : []), '-C', resolve('src-tauri'), 'portable.txt')
+  'quill.exe', ...(gnu ? [loader] : []), '-C', resolve('src-tauri'), 'portable.txt', 'GIT-NOTICES.txt')
 console.log('Portable:', portable)
 if (action === 'portable') process.exit(0)
 
-const config = gnu ? { bundle: { resources: { ['target/release/' + loader]: loader } } } : {}
+const resources = { 'GIT-NOTICES.txt': 'GIT-NOTICES.txt' }
+if (gnu) resources['target/release/' + loader] = loader
+const config = { bundle: { resources } }
 execFileSync(process.execPath, [cli, 'bundle', '--ci', '--bundles', 'nsis', '--config', JSON.stringify(config)], {
   env, stdio: 'inherit'
 })

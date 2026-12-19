@@ -3,6 +3,7 @@ interface IconProps {
 }
 
 const paths = {
+  library: 'M6 8v8m0-8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm12-8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 0v1a5 5 0 0 1-5 5h-2a5 5 0 0 0-4 2',
   skills: 'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   settings: 'M3 6h5m4 0h9M3 18h10m4 0h4M8 4h4v4H8zM13 16h4v4h-4z',

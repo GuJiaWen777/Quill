@@ -7,6 +7,12 @@ import type {
   BackupPreview,
   CreateSkillInput,
   GithubPreview,
+  LibraryCommand,
+  SyncTools,
+  SetupLink,
+  LibraryState,
+  UpstreamCheck,
+  UpstreamResult,
   HealthReport,
   InstallResult,
   PromptCategory,
@@ -34,6 +40,9 @@ type DesktopRequest<K extends keyof DesktopApi> = {
 
 /** Requests accepted by the Tauri command dispatcher. */
 export interface IpcContract {
+  'library:environment': { args: []; result: SyncTools }
+  'library:setup': { args: [target: SetupLink]; result: void }
+  'library:run': { args: [command: LibraryCommand]; result: LibraryState }
   'desktop:status': DesktopRequest<'status'>
   'desktop:set': DesktopRequest<'set'>
   'desktop:openBackups': DesktopRequest<'openBackups'>
@@ -69,6 +78,11 @@ export interface IpcContract {
     args: [source: string, dirName: string, targets: string[]]
     result: InstallResult
   }
+  'updates:bind': { args: [frameworkId: string, dirName: string, source: GithubSource | null]; result: void }
+  'updates:check': { args: [sessionId: string]; result: UpstreamCheck[] }
+  'updates:preview': { args: [sessionId: string, token: string, path: string, digest: string]; result: string }
+  'updates:apply': { args: [sessionId: string, tokens: string[]]; result: UpstreamResult }
+  'updates:discard': { args: [sessionId: string]; result: void }
   'marketplace:inspectGithub': { args: [source: GithubSource]; result: GithubPreview }
   'marketplace:installGithub': {
     args: [sessionId: string, dirNames: string[], frameworkIds: string[], overwrite?: boolean]

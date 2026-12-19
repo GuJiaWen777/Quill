@@ -5,11 +5,16 @@ mod data;
 mod desktop;
 mod health;
 mod imports;
+mod library;
+mod library_git;
 mod marketplace;
 mod prompts;
 mod skills;
 #[cfg(test)]
 mod tests;
+mod updates;
+#[cfg(test)]
+mod updates_tests;
 mod zip_extract;
 
 use anyhow::{bail, Context, Result};
@@ -34,7 +39,9 @@ struct State {
     desktop: Mutex<desktop::Preferences>,
     watcher: Mutex<Option<RecommendedWatcher>>,
     staging: marketplace::Staging,
+    updates: updates::Staging,
     data_lock: RwLock<()>,
+    library: Mutex<()>,
 }
 
 fn watch(app: &AppHandle, cfg: &Config) -> Result<()> {
@@ -110,6 +117,12 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
     match ch {
         "app:relaunch" => app.restart(),
         _ if ch.starts_with("desktop:") => return desktop::handle(app, &state, ch, a),
+        "library:environment" => return Ok(library_git::environment()),
+        "library:setup" => {
+            library_git::setup(data::text(&a[0])?)?;
+            return Ok(Value::Null);
+        }
+        "library:run" => return library::handle(app, &state, &a[0]),
         "prompts:previewImport" => return imports::preview(&a[0]),
         "quick:show" => {
             quick(app)?;
@@ -140,6 +153,8 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
             | "skills:copies"
             | "skills:list"
             | "skills:preview"
+            | "updates:preview"
+            | "updates:discard"
             | "skills:diff"
             | "archive:list"
             | "health:check"
@@ -147,8 +162,8 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
             | "prompts:listCategories"
             | "prompts:listRevisions"
     );
-    let _write =
-        (!read_only && ch != "marketplace:inspectGithub").then(|| state.data_lock.write().unwrap());
+    let _write = (!read_only && !matches!(ch, "marketplace:inspectGithub" | "updates:check"))
+        .then(|| state.data_lock.write().unwrap());
     let _read = read_only.then(|| state.data_lock.read().unwrap());
     let mut cfg = Config::load(root)?;
     let v = match ch {
@@ -156,9 +171,21 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
         "config:update" => {
             let mut updated = json!(cfg);
             for (k, v) in a[0].as_object().context("设置格式错误")? {
-                updated[k] = v.clone();
+                if k != "skillSources" {
+                    updated[k] = v.clone();
+                }
             }
+            let previous = cfg.frameworks.clone();
             cfg = serde_json::from_value(updated)?;
+            cfg.skill_sources.retain(|b| {
+                previous.iter().any(|old| {
+                    old.id == b.framework_id
+                        && cfg
+                            .frameworks
+                            .iter()
+                            .any(|f| f.id == old.id && f.path == old.path)
+                })
+            });
             cfg.save(root)?;
             if a[0]["frameworks"].is_array() {
                 watch(app, &cfg)?;
@@ -170,9 +197,14 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
         "health:fix" => health::scan(root, &cfg, Some(text(&a[0])?))?,
         _ if ch.starts_with("prompts:") => prompts::handle(root, &cfg, ch, a)?,
         _ if ch.starts_with("skills:") || ch.starts_with("archive:") => {
-            skills::handle(&cfg, ch, a)?
+            let result = skills::handle(&cfg, ch, a)?;
+            updates::reconcile(root, &mut cfg, ch, a, &result)?;
+            result
         }
-        _ if ch.starts_with("marketplace:") => marketplace::handle(&cfg, &state.staging, ch, a)?,
+        _ if ch.starts_with("marketplace:") => {
+            marketplace::handle(root, &mut cfg, &state.staging, ch, a)?
+        }
+        _ if ch.starts_with("updates:") => updates::handle(root, &mut cfg, &state.updates, ch, a)?,
         _ if ch.starts_with("backup:") => backup::handle(root, &cfg, ch, a)?,
         _ => bail!("未知命令"),
     };
@@ -188,13 +220,19 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
             | "skills:installFromPath"
             | "archive:restore"
             | "marketplace:installGithub"
+            | "updates:apply"
             | "skills:sync"
     ) {
         watch(app, &Config::load(root)?)?;
     }
     if matches!(
         ch,
-        "skills:update" | "skills:remove" | "skills:create" | "backup:restore" | "health:fix"
+        "updates:bind"
+            | "skills:update"
+            | "skills:remove"
+            | "skills:create"
+            | "backup:restore"
+            | "health:fix"
     ) || v["installed"].is_array()
     {
         app.emit("skills:changed", ())?;
@@ -285,7 +323,9 @@ fn main() {
                 portable,
                 watcher: Mutex::new(None),
                 staging: Mutex::new(None),
+                updates: Default::default(),
                 data_lock: RwLock::new(()),
+                library: Mutex::new(()),
             });
             watch(app.handle(), &cfg)?;
             let menu = MenuBuilder::new(app)
@@ -323,6 +363,7 @@ fn main() {
                 })
                 .build(app)?;
             desktop::schedule(app.handle().clone());
+            library::schedule(app.handle().clone());
             if start_quick {
                 schedule_window(app.handle(), quick);
             }

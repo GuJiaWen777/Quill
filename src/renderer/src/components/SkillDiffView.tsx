@@ -21,10 +21,11 @@ const STATUS_CLASS: Record<SkillFileStatus, string> = {
 
 interface Props {
   diff: SkillDiff
+  upstream?: { sessionId: string; token: string }
   onClose: () => void
 }
 
-export default function SkillDiffView({ diff, onClose }: Props): React.ReactElement {
+export default function SkillDiffView({ diff, upstream, onClose }: Props): React.ReactElement {
   const changes = useMemo(() => diff.files.filter((file) => file.status !== 'same'), [diff])
   const [showAll, setShowAll] = useState(diff.identical)
   const files = showAll ? diff.files : changes
@@ -86,7 +87,7 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
                   {selected.aSize} B → {selected.bSize} B
                 </span>
               </div>
-              <FilePreview diff={diff} file={selected} />
+              <FilePreview diff={diff} file={selected} upstream={upstream} />
             </>
           ) : (
             <p className="p-3 text-sm text-slate-500">没有可比较的文件</p>
@@ -97,7 +98,7 @@ export default function SkillDiffView({ diff, onClose }: Props): React.ReactElem
   )
 }
 
-function FilePreview({ diff, file }: { diff: SkillDiff; file: SkillFileDiff }): React.ReactElement {
+function FilePreview({ diff, file, upstream }: Pick<Props, 'diff' | 'upstream'> & { file: SkillFileDiff }): React.ReactElement {
   const [lines, setLines] = useState<TextDiffLine[] | null>(null)
   const [error, setError] = useState('')
 
@@ -107,7 +108,10 @@ function FilePreview({ diff, file }: { diff: SkillDiff; file: SkillFileDiff }): 
     const read = (id: string, digest: string | null): Promise<string> =>
       digest ? window.quill.skills.preview(id, diff.dirName, file.path, digest) : Promise.resolve('')
     const left = read(diff.a.frameworkId, file.aDigest)
-    const right = file.status === 'same' ? left : read(diff.b.frameworkId, file.bDigest)
+    const right = file.status === 'same' ? left
+      : upstream && file.bDigest
+        ? window.quill.updates.preview(upstream.sessionId, upstream.token, file.path, file.bDigest)
+        : read(diff.b.frameworkId, file.bDigest)
     Promise.all([left, right])
       .then(([before, after]) => {
         if (!cancelled) setLines(diffLines(before, after))
@@ -118,7 +122,7 @@ function FilePreview({ diff, file }: { diff: SkillDiff; file: SkillFileDiff }): 
     return () => {
       cancelled = true
     }
-  }, [diff, file])
+  }, [diff, file, upstream])
 
   if (lines) return <LineDiff lines={lines} emptyLabel="空文件" />
   let message = error || '正在读取文件…'
