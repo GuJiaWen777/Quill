@@ -90,10 +90,74 @@ fn split_md(input: &str) -> (&str, &str) {
     }
     ("", input)
 }
+// Patch one known plain scalar. Do not serialize the rest of the document.
+fn quoted_header(content: &str) -> Option<String> {
+    let raw = content.trim_start_matches('\u{feff}');
+    let normalized = raw.replace("\r\n", "\n");
+    let (header, _) = split_md(&normalized);
+    let err = serde_yaml::from_str::<serde_yaml::Value>(header).err()?;
+    let number = err.location()?.line();
+    let line = header.lines().nth(number.checked_sub(1)?)?;
+    let (key, rest) = line.split_once(':')?;
+    let value = rest.trim();
+    if !matches!(key, "description" | "name")
+        || !rest.starts_with(' ')
+        || !value.contains(": ")
+        || !value.starts_with(char::is_alphanumeric)
+        || value.contains(" #")
+        || header
+            .lines()
+            .nth(number)
+            .is_some_and(|next| next.starts_with(char::is_whitespace) && !next.trim().is_empty())
+    {
+        return None;
+    }
+    let start = content.len() - raw.len()
+        + raw
+            .split_inclusive('\n')
+            .take(number)
+            .map(str::len)
+            .sum::<usize>()
+        + key.len()
+        + 1
+        + rest.len()
+        - rest.trim_start().len();
+    let mut fixed = content.to_owned();
+    if fixed.get(start..start + value.len())? != value {
+        return None;
+    }
+    fixed.replace_range(
+        start..start + value.len(),
+        &serde_json::to_string(value).ok()?,
+    );
+    let normalized = fixed.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    let data: serde_yaml::Mapping = serde_yaml::from_str(split_md(&normalized).0).ok()?;
+    (data.get(key)?.as_str()? == value).then_some(fixed)
+}
+
+fn repair(cfg: &Config, f: &Framework, name: &str, expected: &str) -> Result<Value> {
+    let dir = child(&f.path, name)?;
+    let file = child(&dir, "SKILL.md")?;
+    let old = fs::read_to_string(&file)?;
+    ensure!(
+        format!("{:x}", Sha256::digest(old.as_bytes())) == expected,
+        "SKILL_FILE_CHANGED"
+    );
+    let fixed = quoted_header(&old).context("无法安全修复，请用文本编辑器核对 YAML。")?;
+    let backup = archive_copy(cfg, f, name, &dir)?;
+    ensure!(
+        fs::read(backup.join("SKILL.md"))? == old.as_bytes() && fs::read(&file)? == old.as_bytes(),
+        "SKILL_FILE_CHANGED"
+    );
+    write(&file, fixed.as_bytes())?;
+    detail(f, name, true)
+}
+
 pub fn read(dir: &Path) -> Result<Value> {
     let file = child(dir, "SKILL.md")?;
     let modified = DateTime::<Utc>::from(file.metadata()?.modified()?);
-    let content = fs::read_to_string(file)?.replace("\r\n", "\n");
+    let original = fs::read_to_string(&file)?;
+    let content = original.replace("\r\n", "\n");
     let (header, body) = split_md(content.trim_start_matches('\u{feff}'));
     let parsed = serde_yaml::from_str::<serde_yaml::Value>(header);
     let field = |k: &str| -> String {
@@ -116,7 +180,16 @@ pub fn read(dir: &Path) -> Result<Value> {
     };
     let mut v = json!({"meta":{"name":field("name"),"description":field("description")},"body":body.trim(),"modifiedAt":modified.to_rfc3339()});
     if let Err(e) = parsed {
-        v["parseError"] = json!(e.to_string());
+        let line = e
+            .location()
+            .map(|loc| format!("第 {} 行，第 {} 列", loc.line() + 1, loc.column()))
+            .unwrap_or_default();
+        let reason = e.to_string();
+        let detail = reason.split(" at line ").next().unwrap_or(&reason);
+        v["parseError"] = json!(format!("{line} · {detail}"));
+        if quoted_header(&original).is_some() {
+            v["repairDigest"] = json!(format!("{:x}", Sha256::digest(original.as_bytes())));
+        }
     }
     Ok(v)
 }
@@ -142,7 +215,18 @@ pub fn save_md(dir: &Path, input: &Value) -> Result<()> {
     let mut data = serde_yaml::Mapping::new();
     if file.is_file() {
         let old = fs::read_to_string(&file)?.replace("\r\n", "\n");
-        data = serde_yaml::from_str(split_md(&old).0).unwrap_or_default();
+        let fixed = quoted_header(&old);
+        let header = split_md(
+            fixed
+                .as_deref()
+                .unwrap_or(&old)
+                .trim_start_matches('\u{feff}'),
+        )
+        .0;
+        if !header.trim().is_empty() {
+            data =
+                serde_yaml::from_str(header).context("无法无损保存，请先修复 SKILL.md 文件头。")?;
+        }
     }
     for key in ["name", "description"] {
         data.insert(key.into(), text(&input[key])?.into());
@@ -244,7 +328,25 @@ pub fn install(
                 conflicts.push(json!({"dirName":name,"targetPath":target}));
                 continue;
             }
-            replace_tree(src, &target, overwrite, archive)?;
+            if target.exists() && overwrite {
+                ensure!(
+                    target.join("SKILL.md").is_file(),
+                    "目标目录缺少 SKILL.md，无法安全归档。"
+                );
+                let snapshot = archive_copy(cfg, cfg.fw(id)?, name, &target)?;
+                let mut saved = files(&snapshot)?;
+                saved.remove(".archive.json");
+                let before = digest(&saved);
+                replace_checked(src, &target, overwrite, archive, |prev, _| {
+                    ensure!(
+                        prev.is_dir() && digest(&files(prev)?) == before,
+                        "SKILL_FILE_CHANGED"
+                    );
+                    Ok(())
+                })?;
+            } else {
+                replace_tree(src, &target, false, archive)?;
+            }
             installed.push(format!("{id}:{name}"));
         }
     }
@@ -254,6 +356,7 @@ pub fn install(
 const LIMIT: u64 = 2 * 1024 * 1024;
 pub(crate) struct FileInfo {
     hash: String,
+    text_hash: Option<String>,
     size: u64,
     binary: bool,
 }
@@ -262,6 +365,51 @@ pub(crate) fn files(dir: &Path) -> Result<Files> {
     scan(dir, false)
 }
 pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
+    scan_tree(dir, strict, false)
+}
+
+// Extra digest for display only. Carry a trailing CR or split UTF-8 codepoint
+// into the next block. Never normalize binary or invalid UTF-8 data.
+#[derive(Default)]
+struct TextHash {
+    hash: Sha256,
+    tail: Vec<u8>,
+    changed: bool,
+}
+impl TextHash {
+    fn feed(&mut self, bytes: &[u8]) -> Option<()> {
+        if bytes
+            .iter()
+            .any(|&b| b < 32 && !matches!(b, b'\n' | b'\r' | b'\t' | 12))
+        {
+            return None;
+        }
+        self.tail.extend_from_slice(bytes);
+        let len = match std::str::from_utf8(&self.tail) {
+            Ok(s) => s.len() - usize::from(s.ends_with('\r')),
+            Err(e) if e.error_len().is_none() => e.valid_up_to(),
+            Err(_) => return None,
+        };
+        let body = &self.tail[..len];
+        if body.contains(&b'\r') {
+            let s = std::str::from_utf8(body).ok()?;
+            self.changed |= s.contains("\r\n");
+            self.hash.update(s.replace("\r\n", "\n"));
+        } else {
+            self.hash.update(body);
+        }
+        self.tail.drain(..len);
+        Some(())
+    }
+    fn finish(mut self) -> Option<String> {
+        if !self.changed || std::str::from_utf8(&self.tail).is_err() {
+            return None;
+        }
+        self.hash.update(self.tail);
+        Some(format!("{:x}", self.hash.finalize()))
+    }
+}
+fn scan_tree(dir: &Path, strict: bool, comparison: bool) -> Result<Files> {
     let mut map = BTreeMap::new();
     let mut buf = vec![0; 128 * 1024];
     for entry in WalkDir::new(dir) {
@@ -280,6 +428,7 @@ pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
         }
         let mut file = fs::File::open(entry.path())?;
         let mut digest = Sha256::new();
+        let mut text = comparison.then(TextHash::default);
         let mut binary = false;
         let mut size = 0;
         loop {
@@ -288,6 +437,9 @@ pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
                 break;
             }
             digest.update(&buf[..n]);
+            if text.as_mut().is_some_and(|t| t.feed(&buf[..n]).is_none()) {
+                text = None;
+            }
             binary |= buf[..n].contains(&0);
             size += n as u64;
         }
@@ -299,6 +451,7 @@ pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
                 .into_owned(),
             FileInfo {
                 hash: format!("{:x}", digest.finalize()),
+                text_hash: text.and_then(TextHash::finish),
                 size,
                 binary,
             },
@@ -307,17 +460,43 @@ pub(crate) fn scan(dir: &Path, strict: bool) -> Result<Files> {
     Ok(map)
 }
 pub(crate) fn digest(tree: &Files) -> String {
+    tree_hash(tree, false)
+}
+fn tree_hash(tree: &Files, normalized: bool) -> String {
     let mut sum = Sha256::new();
     for (name, f) in tree {
         sum.update(name);
         sum.update([0]);
-        sum.update(&f.hash);
+        sum.update(if normalized {
+            f.text_hash.as_ref().unwrap_or(&f.hash)
+        } else {
+            &f.hash
+        });
     }
     format!("{:x}", sum.finalize())
 }
+fn platform_files(tree: &Files) -> Vec<String> {
+    tree.keys()
+        .map(|k| k.replace('\\', "/").to_lowercase())
+        .filter(|k| {
+            matches!(
+                k.as_str(),
+                "agents/openai.yaml"
+                    | "agents/openai.yml"
+                    | "claude.md"
+                    | "gemini.md"
+                    | "cursor.rules"
+            ) || (k.starts_with("agents/") && k.ends_with(".toml"))
+                || matches!(
+                    k.split('/').next(),
+                    Some(".claude" | ".codex" | ".cursor" | ".gemini" | ".opencode")
+                )
+        })
+        .collect()
+}
 fn copies(cfg: &Config, name: &str) -> Result<Value> {
     let mut list = vec![];
-    for f in &cfg.frameworks {
+    for (f, label) in cfg.labeled_roots() {
         let dir = f.path.join(segment(name)?);
         let file = dir.join("SKILL.md");
         let modified = if file.is_file() {
@@ -325,31 +504,85 @@ fn copies(cfg: &Config, name: &str) -> Result<Value> {
         } else {
             None
         };
-        list.push(json!({"frameworkId":f.id,"frameworkName":f.name,"path":dir,"linked":linked(&dir),"exists":modified.is_some(),"modifiedAt":modified,"contentHash":null}));
+        list.push(json!({"frameworkId":f.id,"frameworkName":label,"path":dir,"linked":linked(&dir),"exists":modified.is_some(),"modifiedAt":modified,"contentHash":null}));
     }
     if list.iter().filter(|c| c["exists"] == true).count() > 1 {
         let mut hashes = BTreeMap::<PathBuf, Value>::new();
+        // Only fingerprint installed copies. Reordering or renaming a platform is harmless.
+        let mut snapshot = BTreeMap::new();
         for c in &mut list {
             if c["exists"] != true {
                 continue;
             }
             let source = Path::new(text(&c["path"])?).canonicalize()?;
-            if let Some(hash) = hashes.get(&source) {
-                c["contentHash"] = hash.clone();
-                continue;
+            if !hashes.contains_key(&source) {
+                let tree = scan_tree(&source, false, true)?;
+                hashes.insert(source.clone(),json!({"contentHash":digest(&tree),"normalizedHash":tree_hash(&tree,true),"platformFiles":platform_files(&tree)}));
             }
-            c["contentHash"] = json!(digest(&files(&source)?));
-            hashes.insert(source, c["contentHash"].clone());
+            c.as_object_mut()
+                .unwrap()
+                .extend(hashes[&source].as_object().unwrap().clone());
+            snapshot.insert(
+                text(&c["frameworkId"])?.to_owned(),
+                json!([c["path"], source, c["linked"], c["contentHash"]]),
+            );
+        }
+        if let Some(first) = hashes.values().next() {
+            if hashes
+                .values()
+                .any(|v| v["platformFiles"] != first["platformFiles"])
+            {
+                let review = format!("{:x}", Sha256::digest(serde_json::to_vec(&snapshot)?));
+                let confirmed = cfg.platform_reviews.get(name) == Some(&review);
+                for copy in list.iter_mut().filter(|c| c["exists"] == true) {
+                    copy["platformReviewId"] = json!(review);
+                    copy["platformConfirmed"] = json!(confirmed);
+                }
+            }
         }
     }
     Ok(Value::Array(list))
 }
-fn diff(name: &str, a: &Framework, b: &Framework) -> Result<Value> {
-    let side = |f: &Framework| json!({"frameworkId":f.id,"frameworkName":f.name});
+
+pub(crate) fn set_platform_review(
+    cfg: &mut Config,
+    name: &str,
+    expected: &str,
+    confirm: bool,
+) -> Result<()> {
+    let name = segment(name)?;
+    if confirm {
+        ensure!(
+            !cfg.independent_skills.contains(name),
+            "该 Skill 已独立管理。"
+        );
+        // Check again under the write lock, not just against the displayed comparison.
+        let current = copies(cfg, name)?;
+        ensure!(
+            current
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["platformReviewId"] == expected),
+            "副本已变化，请刷新并重新比较后再确认。"
+        );
+        cfg.platform_reviews
+            .insert(name.to_owned(), expected.to_owned());
+    } else {
+        ensure!(
+            cfg.platform_reviews.get(name).map(String::as_str) == Some(expected),
+            "确认记录已变化，请刷新后重试。"
+        );
+        cfg.platform_reviews.remove(name);
+    }
+    Ok(())
+}
+fn diff(cfg: &Config, name: &str, a: &Framework, b: &Framework) -> Result<Value> {
+    let side = |f: &Framework| json!({"frameworkId":f.id,"frameworkName":cfg.root_label(f)});
     let scan = |f: &Framework| -> Result<_> {
         let dir = f.path.join(segment(name)?);
         ensure!(dir.join("SKILL.md").is_file(), "SKILL_NOT_FOUND");
-        files(&dir.canonicalize()?)
+        scan_tree(&dir.canonicalize()?, false, true)
     };
     let left = scan(a)?;
     let right = scan(b)?;
@@ -373,7 +606,8 @@ pub(crate) fn changes(left: &Files, right: &Files) -> Vec<Value> {
             .iter()
             .chain(y.iter())
             .all(|v| !v.binary && v.size <= LIMIT);
-        items.push(json!({"path":key,"status":status,"aDigest":x.map(|f|&f.hash),"bDigest":y.map(|f|&f.hash),"aSize":x.map_or(0,|f|f.size),"bSize":y.map_or(0,|f|f.size),"previewable":preview}));
+        let eol = matches!((x,y),(Some(a),Some(b)) if a.hash!=b.hash && a.text_hash.as_ref().unwrap_or(&a.hash)==b.text_hash.as_ref().unwrap_or(&b.hash));
+        items.push(json!({"path":key,"status":status,"lineEndingsOnly":eol,"aDigest":x.map(|f|&f.hash),"bDigest":y.map(|f|&f.hash),"aSize":x.map_or(0,|f|f.size),"bSize":y.map_or(0,|f|f.size),"previewable":preview}));
     }
     items
 }
@@ -387,7 +621,7 @@ pub(crate) fn archive_copy(cfg: &Config, f: &Framework, n: &str, dir: &Path) -> 
     }
     let dest = child(&cfg.archive_path, &key)?;
     replace_tree(dir, &dest, false, false)?;
-    let record = json!({"id":key,"dirName":n,"removedFrom":f.name,"originalPath":dir,"removedAt":now(),"meta":data["meta"]});
+    let record = json!({"id":key,"dirName":n,"removedFrom":cfg.root_label(f),"originalPath":dir,"removedAt":now(),"meta":data["meta"]});
     write(
         &dest.join(".archive.json"),
         &serde_json::to_vec_pretty(&record)?,
@@ -439,6 +673,7 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
     match ch {
         "skills:list" => {
             let f = fw()?;
+            let label = cfg.root_label(f);
             let mut items = vec![];
             if f.path.is_dir() {
                 let sources: BTreeMap<_, _> = cfg
@@ -455,6 +690,8 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
                         let name = basename(&dir)?;
                         let mut item = detail(f, name, false)?;
                         if !item.is_null() {
+                            item["frameworkName"] = json!(label);
+                            item["independent"] = json!(cfg.independent_skills.contains(name));
                             if let Some(source) = sources.get(name) {
                                 item["github"] = json!(source);
                             }
@@ -473,7 +710,15 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
                 .spawn()?;
             Ok(Value::Null)
         }
-        "skills:get" => detail(fw()?, name()?, true),
+        "skills:repair" => repair(cfg, fw()?, name()?, text(&a[2])?),
+        "skills:get" => {
+            let root = fw()?;
+            let mut item = detail(root, name()?, true)?;
+            if !item.is_null() {
+                item["frameworkName"] = json!(cfg.root_label(root));
+            }
+            Ok(item)
+        }
         "skills:create" | "skills:update" => {
             let input = &a[0];
             let f = cfg.fw(text(&input["frameworkId"])?)?;
@@ -490,6 +735,10 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
                 fs::create_dir_all(&dir)?;
             } else {
                 ensure!(dir.join("SKILL.md").is_file(), "SKILL_NOT_FOUND");
+                ensure!(
+                    read(&dir)?.get("parseError").is_none(),
+                    "请先修复文件头，避免丢失自定义字段。"
+                );
             }
             save_md(&dir, input)?;
             detail(f, n, true)
@@ -503,13 +752,17 @@ pub fn handle(cfg: &Config, ch: &str, a: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         "skills:copies" => copies(cfg, id()?),
-        "skills:diff" => diff(id()?, cfg.fw(name()?)?, cfg.fw(text(&a[2])?)?),
+        "skills:diff" => diff(cfg, id()?, cfg.fw(name()?)?, cfg.fw(text(&a[2])?)?),
         "skills:preview" => {
             let dir = fw()?.path.join(segment(name()?)?).canonicalize()?;
             preview_file(&dir, text(&a[2])?, text(&a[3])?)
         }
         "skills:sync" => {
             let n = name()?;
+            ensure!(
+                !cfg.independent_skills.contains(n),
+                "该 Skill 已独立管理，请先解除标记。"
+            );
             let targets = names(&a[2])?
                 .into_iter()
                 .filter(|s| Some(s.as_str()) != a[0].as_str())

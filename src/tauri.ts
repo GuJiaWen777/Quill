@@ -86,6 +86,9 @@ const api: QuillApi = {
     installFromZip: (zipPath, frameworkIds, overwrite) =>
       invoke('skills:installFromZip', zipPath, frameworkIds, overwrite),
     create: (input) => invoke('skills:create', input),
+    repair: (id, dir, digest) => invoke('skills:repair', id, dir, digest),
+    setPlatformReview: (dir, review, confirmed) => invoke('skills:setPlatformReview', dir, review, confirmed),
+    setIndependent: (dir, enabled) => invoke('skills:setIndependent', dir, enabled),
     update: (input) => invoke('skills:update', input),
     remove: (frameworkId, dirName) => invoke('skills:remove', frameworkId, dirName),
     copies: (dirName) => invoke('skills:copies', dirName),

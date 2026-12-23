@@ -20,6 +20,7 @@ async function launch(dir, home, check) {
   }
   const env = { ...process.env, USERPROFILE: home,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port }
+  delete env.PI_CODING_AGENT_DIR
   delete env.QUILL_USER_DATA
   delete env.AIBENCH_USER_DATA
   delete env.WEBVIEW2_USER_DATA_FOLDER
@@ -69,7 +70,13 @@ test('portable ZIP retains prompts and relocates data on a different Windows pro
   assert.ok(files.includes('portable.txt') && files.includes('quill.exe'))
   assert.ok(files.every(f => ['portable.txt', 'quill.exe', 'WebView2Loader.dll', 'GIT-NOTICES.txt'].includes(f)))
   assert.match(await fs.readFile(path.join(first,'GIT-NOTICES.txt'),'utf8'), /libgit2 is Copyright/)
+  await fs.mkdir(path.join(temp, '.pi', 'agent', 'skills'), {recursive:true})
+  await fs.mkdir(path.join(temp, '.codex', 'skills'), {recursive:true})
   await launch(first, temp, async page => {
+    const cfg = await page.evaluate(() => window.quill.config.get())
+    assert.deepEqual(cfg.detectedPlatforms.sort(), ['codex', 'pi'])
+    assert.equal(cfg.activeRoots.length, 3)
+    assert.deepEqual(cfg.activeRoots.find(f => f.id === 'codex').platformIds.sort(), ['codex', 'pi'])
     await page.evaluate(() => window.quill.prompts.create('便携测试', '移动后的正文', []))
   })
   // Windows may keep the WebView2 cache open briefly after exit.
@@ -80,6 +87,9 @@ test('portable ZIP retains prompts and relocates data on a different Windows pro
   const other = path.join(temp, 'another-profile')
   await fs.mkdir(other)
   await launch(second, other, async page => {
+    const cfg = await page.evaluate(() => window.quill.config.get())
+    assert.equal(cfg.activeRoots.length, 3)
+    assert.equal(cfg.detectedPlatforms.length, 0)
     const prompts = await page.evaluate(() => window.quill.prompts.list())
     assert.equal(prompts[0].body, '移动后的正文')
     const exported = await page.evaluate(() => window.quill.prompts.exportAll())

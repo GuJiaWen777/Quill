@@ -66,6 +66,9 @@ export interface IpcContract {
     result: InstallResult
   }
   'skills:create': { args: [input: CreateSkillInput]; result: SkillDetail }
+  'skills:repair': { args: [frameworkId: string, dirName: string, digest: string]; result: SkillDetail }
+  'skills:setPlatformReview': { args: [dirName: string, reviewId: string, confirmed: boolean]; result: void }
+  'skills:setIndependent': { args: [dirName: string, enabled: boolean]; result: void }
   'skills:update': { args: [input: UpdateSkillInput]; result: SkillDetail }
   'skills:remove': { args: [frameworkId: string, dirName: string]; result: void }
   'skills:copies': { args: [dirName: string]; result: SkillCopy[] }

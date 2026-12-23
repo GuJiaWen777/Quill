@@ -153,7 +153,7 @@ fn compare(
     );
     Ok(json!({"status":status, "token":token, "diff":{
         "dirName":b.dir_name, "identical":false, "files":files,
-        "a":{"frameworkId":b.framework_id,"frameworkName":cfg.fw(&b.framework_id)?.name},
+        "a":{"frameworkId":b.framework_id,"frameworkName":cfg.root_label(cfg.fw(&b.framework_id)?)},
         "b":{"frameworkId":"","frameworkName":format!("{}/{} @ {}",b.source.owner,b.source.repo,b.source.branch)}
     }}))
 }

@@ -96,8 +96,14 @@ pub struct Framework {
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub frameworks: Vec<Framework>,
+    #[serde(default)]
+    pub disabled_platforms: std::collections::BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skill_sources: Vec<crate::updates::Binding>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub independent_skills: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub platform_reviews: std::collections::BTreeMap<String, String>,
     pub archive_path: PathBuf,
     pub export_path: PathBuf,
     pub theme: String,
@@ -107,7 +113,7 @@ pub struct Config {
     pub portable_location: Option<(PathBuf, PathBuf)>,
 }
 impl Config {
-    pub fn fw(&self, id: &str) -> Result<&Framework> {
+    fn configured(&self, id: &str) -> Result<&Framework> {
         self.frameworks
             .iter()
             .find(|f| f.id == id)
@@ -122,28 +128,20 @@ impl Config {
             c.validate()?;
             return Ok(c);
         }
-        let home = PathBuf::from(env::var_os("USERPROFILE").context("找不到用户主目录")?);
-        let frameworks = [
-            ("cursor", "Cursor", ".cursor"),
-            ("claude-code", "Claude Code", ".claude"),
-            ("codex", "Codex CLI", ".agents"),
-            ("hermes", "Hermes", ".hermes"),
-            ("openclaw", "OpenClaw", ".openclaw"),
-        ]
-        .into_iter()
-        .map(|(id, name, dir)| Framework {
-            id: id.into(),
-            name: name.into(),
-            path: home.join(dir).join("skills"),
-            built_in: true,
-            platform_id: None,
-        })
-        .collect();
+        let (frameworks, detected) = Self::catalog()?;
+        let disabled_platforms = frameworks
+            .iter()
+            .filter(|f| f.platform_id.is_none() && !detected.contains(&f.id))
+            .map(|f| f.id.clone())
+            .collect();
         let mut cfg = Self {
             codex_paths_checked: false,
             portable_location: None,
             frameworks,
+            disabled_platforms,
             skill_sources: Vec::new(),
+            independent_skills: Default::default(),
+            platform_reviews: Default::default(),
             archive_path: root.join("archive"),
             export_path: root.join("exports/prompts"),
             theme: "system".into(),
@@ -181,7 +179,7 @@ impl Config {
             relocate(&mut self.archive_path);
             relocate(&mut self.export_path);
             for fw in &mut self.frameworks {
-                if (fw.built_in || fw.id == "codex-local")
+                if (fw.built_in || fw.id == "codex-local" || fw.id == "pi-shared")
                     && fw.path.starts_with(old_home)
                     && !fw.path.starts_with(old_root)
                 {
@@ -203,7 +201,7 @@ impl Config {
             return;
         }
         self.codex_paths_checked = true;
-        let Ok(primary) = self.fw("codex") else {
+        let Ok(primary) = self.configured("codex") else {
             return;
         };
         if !primary.path.ends_with(".agents/skills") {
@@ -245,7 +243,10 @@ impl Config {
         for f in &self.frameworks {
             crate::skills::segment(&f.id)?;
             if let Some(id) = &f.platform_id {
-                ensure!(self.fw(id)?.platform_id.is_none(), "FRAMEWORK_NOT_FOUND");
+                ensure!(
+                    self.configured(id)?.platform_id.is_none(),
+                    "FRAMEWORK_NOT_FOUND"
+                );
             }
         }
         Ok(())

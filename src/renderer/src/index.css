@@ -944,7 +944,7 @@ body.quick-body {
 .install-options button:hover { background: var(--surface-2); }
 .skill-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30% 98px;
+  grid-template-columns: minmax(0, 1fr) 29% 126px;
   gap: 18px;
   align-items: center;
   padding: 11px 16px;
@@ -955,13 +955,24 @@ body.quick-body {
 .skill-list .row-desc { font-size: 12px; }
 .skill-entry { border-top: 1px solid var(--border); }
 .skill-state { display: flex; align-items: center; justify-content: flex-end; font-size: 12px; gap: 6px; color: var(--text-2); }
-.skill-state[data-status="一致"] { color: #117149; }
+.skill-state[data-status="独立版本"], .skill-state[data-status="疑似平台适配"] { color: var(--accent); }
+.skill-state[data-status="一致"], .skill-state[data-status="已确认平台适配"] { color: #117149; }
 .skill-state[data-status="有差异"], .skill-warning, .skill-state[data-status="未能比较"] { color: #a14b0b; }
-html.dark .skill-state[data-status="一致"] { color: #71d8ad; }
+html.dark .skill-state[data-status="一致"], html.dark .skill-state[data-status="已确认平台适配"] { color: #71d8ad; }
 html.dark .skill-state[data-status="有差异"], html.dark .skill-warning, html.dark .skill-state[data-status="未能比较"] { color: #ffb374; }
 .skill-state[data-status="同一来源"], .skill-state[data-status="链接"] { color: var(--ink); }
 .skill-entry button[aria-expanded=true] .row-chevron { transform: rotate(90deg); }
 .skill-entry button[aria-expanded=true], .skill-locations { background: var(--hover); }
+.platform-review {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+}
 .skill-locations { padding: 0 16px 6px 44px; }
 .skill-location { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; }
 

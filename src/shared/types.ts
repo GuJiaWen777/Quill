@@ -1,6 +1,7 @@
 export type ThemeMode = 'system' | 'light' | 'dark'
 
 export interface Framework {
+  platformIds?: string[]
   platformId?: string
   id: string
   name: string
@@ -10,6 +11,10 @@ export interface Framework {
 
 export interface AppConfig {
   frameworks: Framework[]
+  disabledPlatforms?: string[]
+  activeRoots?: Framework[]
+  platformDefaults?: Framework[]
+  detectedPlatforms?: string[]
   archivePath: string
   exportPath: string
   theme: ThemeMode
@@ -31,6 +36,8 @@ export interface SkillItem {
   meta: SkillMeta
   modifiedAt: string
   parseError?: string
+  repairDigest?: string
+  independent?: boolean
 }
 
 export interface SkillDetail extends SkillItem {
@@ -45,12 +52,17 @@ export interface SkillCopy {
   exists: boolean
   modifiedAt: string | null
   contentHash: string | null
+  normalizedHash?: string
+  platformFiles?: string[]
+  platformReviewId?: string
+  platformConfirmed?: boolean
 }
 
 export type SkillFileStatus = 'same' | 'modified' | 'onlyA' | 'onlyB'
 
 export interface SkillFileDiff {
   path: string
+  lineEndingsOnly?: boolean
   status: SkillFileStatus
   previewable: boolean
   aDigest: string | null
@@ -385,6 +397,9 @@ export interface QuillApi {
       overwrite?: boolean
     ) => Promise<InstallResult>
     create: (input: CreateSkillInput) => Promise<SkillDetail>
+    repair: (frameworkId: string, dirName: string, digest: string) => Promise<SkillDetail>
+    setIndependent: (dirName: string, enabled: boolean) => Promise<void>
+    setPlatformReview: (dirName: string, reviewId: string, confirmed: boolean) => Promise<void>
     update: (input: UpdateSkillInput) => Promise<SkillDetail>
     remove: (frameworkId: string, dirName: string) => Promise<void>
     copies: (dirName: string) => Promise<SkillCopy[]>

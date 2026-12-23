@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/GuJiaWen777/Quill/releases/latest"><strong>下载最新版</strong></a>
+  &nbsp; · &nbsp; <a href="#管理平台与目录">平台管理</a>
   &nbsp; · &nbsp; <a href="#快速复制">快速复制</a>
   &nbsp; · &nbsp; <a href="#管理-skill">管理 Skill</a>
   &nbsp; · &nbsp; <a href="#skill-版本库与换机">版本库与换机</a>
@@ -25,16 +26,30 @@
 
 ## 下载与安装
 
-**[Quill v1.8.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.8.0) · Windows x64**　日常使用推荐安装版。想先试用或随身携带数据，可选便携版。两种版本都能离线保存 Skill 版本，无需安装 Git 或登录 GitHub。
+**[Quill v1.9.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.9.0) · Windows x64**　日常使用推荐安装版。想先试用或随身携带数据，可选便携版。两种版本都能离线保存 Skill 版本，无需安装 Git 或登录 GitHub。
 
 | 下载 | 如何启动 | 默认数据位置 |
 | --- | --- | --- |
-| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.8.0/Quill-1.8.0-Setup-x64.exe) · 4.31 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\Quill` |
-| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.8.0/Quill-1.8.0-Portable-x64.zip) · 5.71 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
+| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.9.0/Quill-1.9.0-Setup-x64.exe) · 4.34 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\Quill` |
+| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.9.0/Quill-1.9.0-Portable-x64.zip) · 5.74 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
+
+**从 v1.8.x 升级**时，先保存编辑内容，再从托盘退出 Quill。安装版直接运行新版安装程序。便携版覆盖程序文件时保留 `data/`。原有平台和路径会保留，如需加入 Pi，请在「设置 → 平台与目录」中启用并保存。
 
 **从 Quill v1.3.0 升级**时，先从托盘退出旧版。安装版首次启动会迁移旧数据目录，便携版请保留 `data` 文件夹。详见[升级与迁移](docs/guide.md#从-quill-v130-升级)。
 
 **从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](docs/guide.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](docs/guide.md#从-electron-迁移)。
+
+## 管理平台与目录
+
+在「设置 → 平台与目录」中启用常用工具，拖动左侧手柄排序，点「保存设置」。Quill 内置 Cursor、Claude Code、Codex CLI、Pi、Hermes 和 OpenClaw，也可以添加自定义平台。
+
+![Quill 平台与目录设置，展开的 Codex CLI 包含共享目录和专属目录，Pi 也在使用共享目录](docs/screenshots/platforms.png)
+
+- **一个平台，多个目录**。展开 Codex CLI 即可查看共享目录以及已识别的 `~/.codex/skills`。侧栏只显示一个 Codex CLI。
+- **多个平台，共用目录**。例如 Pi 和 Codex CLI 都能看到 `~/.agents/skills`。Quill 只扫描这个目录一次，对里面文件的修改会影响两个平台。
+- **暂时不用某个平台**。关闭开关即可隐藏侧栏入口并停止扫描专属目录，保留文件和配置。共享目录仍供其他已启用的平台使用。
+
+详见[平台设置、目录与计数规则](docs/guide.md#管理平台与目录)。
 
 ## 快速复制
 
@@ -75,13 +90,15 @@
 
 ## 管理 Skill
 
-Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`code-review` 装在 Codex CLI、Claude Code 和 Cursor 中，一眼就能看到三份内容是否一致。也支持 Hermes、OpenClaw 和自定义目录。
+Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`code-review` 装在 Codex CLI、Claude Code 和 Cursor 中，一眼就能看到三份内容是否一致。
 
 ![Skill 列表按目录名分组，显示安装平台以及一致、有差异和单平台状态](docs/screenshots/skills.png)
 
 在「Skills → 上游更新」中批量检查已绑定的 GitHub 公开来源。逐文件核对差异后，勾选需要更新的副本。Quill 会先归档旧版，跳过本地有修改的副本。点「保存本次更新」可将成功项写入当前方案，其他副本沿用上次保存的内容。详见[检查 Skill 上游更新](docs/guide.md#检查-skill-上游更新)。
 
-选择「只看差异」，展开一行即可比较两个平台上的文件。确认改动后，在编辑器中保存要保留的版本，再同步到其他副本。目录链接只读。
+选择「只看差异」，展开一行即可比较两个平台上的文件。默认忽略仅有换行符差异的副本。确认某些差异是为不同平台保留的配置后，点「确认平台适配」即可从差异列表隐藏这组副本。文件变化后，Quill 会重新判断。
+
+看到「SKILL.md 解析失败」时，展开副本可定位出错的行列。对于可安全修复的 YAML 文件头，Quill 提供「一键修复」并先归档原件。详见[比较与修复 Skill](docs/guide.md#比较与修复-skill)。
 
 <details>
 <summary>查看同一份 Skill 在两个平台上的差异</summary>
@@ -118,7 +135,7 @@ Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`cod
 ## 备份与更新
 
 - Skill 版本历史单独保存在本机，常规 ZIP 备份不含这部分历史。离线换机请按[版本库与换机](docs/guide.md#版本库与换机)复制版本库和方案配置。
-- 在「设置 → 备份与恢复」中**导出备份**，可选择包含已安装的 Skill。每日自动备份只保存 Prompt、配置和归档，保留最近 7 份。
+- 在「设置 → 备份与恢复」中**导出备份**，可选择包含已启用目录中的 Skill。每日自动备份只保存 Prompt、配置和归档，保留最近 7 份。
 - 在「设置 → 桌面偏好」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
 
 ## 本地开发

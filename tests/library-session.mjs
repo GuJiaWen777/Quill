@@ -7,10 +7,10 @@ import path from 'node:path'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 
-export async function session(root, frameworks, check, { executable, paths } = {}) {
+export async function session(root, frameworks, check, { executable, paths, home, extraConfig } = {}) {
   await fs.mkdir(root, { recursive: true })
   await fs.writeFile(path.join(root, 'config.json'), JSON.stringify({
-    frameworks, codexPathsChecked: true, theme: 'light',
+    ...extraConfig, frameworks, codexPathsChecked: true, theme: 'light',
     archivePath: path.join(root, 'archive'), exportPath: path.join(root, 'exports')
   }))
   const server = createServer().listen(0, '127.0.0.1')
@@ -19,6 +19,13 @@ export async function session(root, frameworks, check, { executable, paths } = {
   server.close()
   const env = { ...process.env, QUILL_USER_DATA: root, WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port }
+  if (home) {
+    for (const sub of ['Local', 'Roaming', 'LocalLow']) {
+      await fs.mkdir(path.join(home, 'AppData', sub), { recursive: true })
+    }
+    env.USERPROFILE = home
+    delete env.PI_CODING_AGENT_DIR
+  }
   if (paths) {
     for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
     env.Path = paths.join(path.delimiter)

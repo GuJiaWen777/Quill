@@ -282,7 +282,8 @@ test('WebView2 loads legacy v1 data, watches files, compares copies and persists
   await quick.locator('.quick-item-title').filter({hasText:'旧版提示词'}).waitFor({timeout:6000})
   assert.equal(await quick.locator('.quick-item-title').nth(1).textContent(), '选项 20')
   const closed = quick.waitForEvent('close', {timeout:5000})
-  await quick.keyboard.press('Escape')
+  // Escape destroys this WebView on keydown. A subsequent keyup can target a closed page.
+  await quick.keyboard.down('Escape')
   await closed
   assert.equal(ctx.pages().length, 1)
   await page.getByTestId('nav-prompts').click()

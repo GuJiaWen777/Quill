@@ -70,7 +70,7 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
             >
               <span className="truncate font-mono text-xs">{file.path}</span>
               <span className={`shrink-0 text-xs font-semibold ${STATUS_CLASS[file.status]}`}>
-                {STATUS_LABEL[file.status]}
+                {file.lineEndingsOnly ? '仅换行' : STATUS_LABEL[file.status]}
               </span>
             </button>
           ))}
@@ -87,6 +87,7 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
                   {selected.aSize} B → {selected.bSize} B
                 </span>
               </div>
+              {selected.lineEndingsOnly && <p className="library-hint">仅换行格式不同。统一 CRLF 与 LF 后，文本完全一致。</p>}
               <FilePreview diff={diff} file={selected} upstream={upstream} />
             </>
           ) : (

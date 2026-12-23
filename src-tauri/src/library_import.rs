@@ -37,7 +37,7 @@ fn optional(dir: &Path, name: &str) -> Result<Value> {
 fn client_id(cfg: &Config, client: &str) -> String {
     // An existing custom installation path takes priority over a conventional ID.
     let suffix = format!(".{client}/skills");
-    if let Some(f) = cfg.frameworks.iter().find(|f| f.path.ends_with(&suffix)) {
+    if let Some(f) = cfg.active_frameworks().find(|f| f.path.ends_with(&suffix)) {
         return f.id.clone();
     }
     match client {

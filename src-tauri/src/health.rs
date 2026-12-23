@@ -19,8 +19,7 @@ pub fn scan(root: &Path, cfg: &Config, fix: Option<&str>) -> Result<Value> {
         false
     };
     for (name, path) in cfg
-        .frameworks
-        .iter()
+        .active_frameworks()
         .map(|f| (f.name.as_str(), &f.path))
         .chain([("归档", &cfg.archive_path), ("导出", &cfg.export_path)])
     {
@@ -37,7 +36,7 @@ pub fn scan(root: &Path, cfg: &Config, fix: Option<&str>) -> Result<Value> {
             }
         }
     }
-    for f in &cfg.frameworks {
+    for f in cfg.active_frameworks() {
         if !f.path.is_dir() {
             continue;
         }

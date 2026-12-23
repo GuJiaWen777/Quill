@@ -14,17 +14,20 @@ import GithubInstallDialog from '../components/GithubInstallDialog'
 import SkillUpdates from '../components/SkillUpdates'
 import SkillDiffView from '../components/SkillDiffView'
 import { ChevronRightIcon, PromptIcon, SearchIcon } from '../components/icons'
+import PlatformReview from '../components/PlatformReview'
 import SkillLibrary from '../components/SkillLibrary'
+import { copyStatus } from '../lib/copy-status'
 import { showError } from '../lib/errors'
 
 interface Props {
   openLibrary: (goal: LibraryStart) => void
   config: AppConfig
+  openSettings: () => void
   platform: string
   onCounts: (counts: Record<string, number>) => void
 }
 
-export default function SkillsView({ config, platform, onCounts, openLibrary }: Props): React.ReactElement {
+export default function SkillsView({ config, platform, onCounts, openLibrary, openSettings }: Props): React.ReactElement {
   const [welcome, setWelcome] = useState(() => !localStorage.getItem('quill.welcome.done'))
   function dismiss() {
     localStorage.setItem('quill.welcome.done', '1')
@@ -34,9 +37,11 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
     dismiss()
     openLibrary(goal)
   }
-  const roots = config.frameworks.filter((fw) => (fw.platformId ?? fw.id) === platform)
+  const roots = config.frameworks.filter((fw) => (fw.platformIds ?? [fw.platformId ?? fw.id]).includes(platform))
   const frameworkId = roots.length === 1 ? roots[0].id : 'all'
   const [target, setTarget] = useState('')
+  const [strict, setStrict] = useState(() => localStorage.getItem('quill.compare.strict') === 'true')
+  const [writing, setWriting] = useState(false)
   const [differences, setDifferences] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
   const installRef = useRef<HTMLDivElement>(null)
@@ -82,10 +87,11 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
       const all = lists.flat()
       const names = new Map<string, Set<string>>()
       config.frameworks.forEach((fw, index) => {
-        const key = fw.platformId ?? fw.id
-        const set = names.get(key) ?? new Set<string>()
-        for (const item of lists[index]) set.add(item.dirName)
-        names.set(key, set)
+        for (const key of fw.platformIds ?? [fw.platformId ?? fw.id]) {
+          const set = names.get(key) ?? new Set<string>()
+          for (const item of lists[index]) set.add(item.dirName)
+          names.set(key, set)
+        }
       })
       names.set('all', new Set(all.map((s) => s.dirName)))
       onCounts(Object.fromEntries([...names].map(([key, set]) => [key, set.size])))
@@ -154,6 +160,29 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
     }
   }
 
+  async function repairHeader() {
+    if (!editSkill?.repairDigest || writing) return
+    setWriting(true)
+    try {
+      const fixed = await window.quill.skills.repair(editSkill.frameworkId, editSkill.dirName, editSkill.repairDigest)
+      setEditSkill(fixed)
+      await Promise.all([refreshCopies(fixed.dirName), load(true)])
+    } catch (reason) {
+      showError(reason, '修复失败')
+    } finally { setWriting(false) }
+  }
+
+  async function markIndependent(enabled: boolean) {
+    if (!editSkill || writing) return
+    setWriting(true)
+    try {
+      await window.quill.skills.setIndependent(editSkill.dirName, enabled)
+      await load(true)
+    } catch (reason) {
+      showError(reason, '更新独立版本设置失败')
+    } finally { setWriting(false) }
+  }
+
   const syncCopies = async (targetIds: string[]): Promise<void> => {
     if (!editSkill || targetIds.length === 0 || comparing) return
     const id = requestId.current
@@ -170,7 +199,8 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
   const syncTo = async (copy: SkillCopy): Promise<void> => {
     if (!editSkill) return
     const action = copy.exists ? '覆盖' : '复制到'
-    if (!confirm(`用当前版本${action} ${copy.frameworkName}？`)) return
+    const warning = copy.exists ? ' 覆盖前会归档原副本。' : ''
+    if (!confirm('用当前已保存版本' + action + ' ' + copy.frameworkName + '？' + warning)) return
     await syncCopies([copy.frameworkId])
   }
 
@@ -195,7 +225,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
   const syncAllDiffering = async (): Promise<void> => {
     const targets = differingCopies.map((copy) => copy.frameworkId)
     if (targets.length === 0) return
-    if (!confirm(`将当前版本同步到 ${targets.length} 个 Framework？已有副本会被覆盖。`)) return
+    if (!confirm(`将当前版本同步到 ${targets.length} 个 Framework？目标副本会先归档再覆盖。`)) return
     await syncCopies(targets)
   }
 
@@ -292,6 +322,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
   const onDrop = (event: React.DragEvent): void => {
     event.preventDefault()
     setDragOver(false)
+    if (!config.frameworks.length) return
     const file = event.dataTransfer.files[0]
     if (!file) return
     droppedFile.current = { path: window.quill.shell.getFilePath(file), zip: file.name.toLowerCase().endsWith('.zip') }
@@ -300,7 +331,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
   }
 
   const saveSkill = async (): Promise<void> => {
-    if (!editSkill) return
+    if (!editSkill || editSkill.parseError) return
     try {
       await window.quill.skills.update({
         frameworkId: editSkill.frameworkId,
@@ -327,8 +358,14 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
 
   const source = copies.find((copy) => copy.frameworkId === editSkill?.frameworkId)
   const otherCopies = copies.filter((copy) => copy !== source)
+  const independent = !!skills.find(s => s.dirName === editSkill?.dirName)?.independent
+  const status = copyStatus(copies)
+  const platformHint = status === '疑似平台适配' || status === '已确认平台适配'
+  const reviewId = source?.platformReviewId
+  const eolOnly = (copy: SkillCopy) => source?.normalizedHash != null &&
+    source.contentHash !== copy.contentHash && source.normalizedHash === copy.normalizedHash
   const isSame = (copy: SkillCopy): boolean =>
-    copy.contentHash != null && copy.contentHash === source?.contentHash
+    copy.contentHash != null && (copy.contentHash === source?.contentHash || (!strict && eolOnly(copy)))
   const differingCopies = otherCopies.filter((copy) => copy.exists && !copy.linked && !isSame(copy))
 
   return (
@@ -341,7 +378,13 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
       onDragLeave={() => setDragOver(false)}
       onDrop={onDrop}
     >
-      <header className="command-header skill-tools">
+      {!config.frameworks.length ? (
+        <section className="card m-5 space-y-3">
+          <h2 className="font-semibold">选择要管理的平台</h2>
+          <p className="library-note">尚未启用平台。可以启用内置平台，或指定自己的 Skill 目录。</p>
+          <button className="btn-primary" onClick={openSettings}>管理平台</button>
+        </section>
+      ) : <header className="command-header skill-tools">
         <div className="search-field">
           <SearchIcon />
           <input type="search" className="input" aria-label="搜索 Skill" placeholder="搜索名称、描述或平台"
@@ -349,6 +392,12 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
         </div>
         <button type="button" className="btn-secondary" aria-pressed={differences}
           onClick={() => setDifferences(!differences)}>只看差异</button>
+        <label title="默认忽略文本的 CRLF / LF 差异。勾选后按原始字节筛选和同步。" className="flex shrink-0 items-center gap-1 text-xs">
+          <input type="checkbox" checked={strict} onChange={e => {
+            setStrict(e.target.checked)
+            localStorage.setItem('quill.compare.strict', String(e.target.checked))
+          }} />严格比较
+        </label>
         <button type="button" className="icon-btn ml-auto" title="刷新" onClick={() => void load()}>
           <PromptIcon name="refresh" />
         </button>
@@ -368,9 +417,9 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
         <button type="button" className="btn-primary" onClick={() => requestFrameworkAction('create')}>
           <PromptIcon name="plus" />新建 Skill
         </button>
-      </header>
+      </header>}
       <div className="content-scroll">
-        {welcome && !loading && <section aria-label="快速开始" className="quick-start">
+        {config.frameworks.length > 0 && welcome && !loading && <section aria-label="快速开始" className="quick-start">
           <div className="mr-auto">
             <h2 className="font-semibold">快速开始 · 已发现 {skills.length} 个副本</h2>
             <p className="library-note">{skills.length ? '本地保存无需登录。' : '可先安装 Skill，或在设置中添加目录。'}随时可从「版本库」继续。</p>
@@ -380,8 +429,8 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
           <button className="btn-secondary" onClick={() => begin('sync')}>从 GitHub 恢复</button>
           <button className="btn-ghost" onClick={dismiss}>跳过</button>
         </section>}
-        {loading ? <p role="status">正在读取 Skill…</p> : (
-          <SkillLibrary skills={skills} roots={roots.map((fw) => fw.id)} search={search} differences={differences}
+        {!config.frameworks.length ? null : loading ? <p role="status">正在读取 Skill…</p> : (
+          <SkillLibrary strict={strict} skills={skills} roots={roots.map((fw) => fw.id)} search={search} differences={differences}
             reset={() => { setSearch(''); setDifferences(false) }}
             edit={(item) => void openSkill(item)} compare={(a, b) => void compare(a, b)} />
         )}
@@ -391,12 +440,12 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
         <Modal
           open
           title={`${editSkill.linked ? '查看链接' : '编辑 Skill'} — ${editSkill.dirName} · ${editSkill.frameworkName}`}
-          onClose={closeSkill}
+          onClose={() => { if (!writing) closeSkill() }}
           footer={!editSkill.linked && (
             <>
               <button
                 type="button"
-                className="btn-danger"
+                className="btn-danger" disabled={writing}
                 onClick={() => {
                   setRemoveTarget(editSkill)
                   closeSkill()
@@ -404,7 +453,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
               >
                 移到归档
               </button>
-              <button type="button" className="btn-primary" onClick={() => void saveSkill()}>
+              <button type="button" className="btn-primary" disabled={!!editSkill.parseError || writing} onClick={() => void saveSkill()}>
                 保存
               </button>
             </>
@@ -413,16 +462,18 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
           <div className="space-y-3">
             {editSkill.parseError && (
               <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs leading-5 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-                SKILL.md 的 frontmatter 解析失败：{editSkill.parseError}
-                <br />
-                保存后会按当前 name / description / 正文重新生成文件。
+                <p>SKILL.md 文件头解析失败 · {editSkill.parseError}</p>
+                {editSkill.repairDigest && !editSkill.linked ? <>
+                  <p className="my-2">未加引号的字段包含冒号和空格。修复会先归档当前副本，只为出错的字段加引号，保留其他字段和正文。</p>
+                  <button type="button" className="btn-secondary" disabled={writing || comparing} onClick={repairHeader}>一键修复</button>
+                </> : <p>请打开所在目录，用文本编辑器修复{editSkill.linked ? '链接源的' : ''} YAML 文件头后重新打开。</p>}
               </div>
             )}
             <label className="block text-sm">
               name
               <input
                 className="input mt-1"
-                readOnly={editSkill.linked}
+                readOnly={editSkill.linked || !!editSkill.parseError || writing}
                 value={editSkill.meta.name}
                 onChange={(e) =>
                   setEditSkill({
@@ -436,7 +487,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
               description
               <input
                 className="input mt-1"
-                readOnly={editSkill.linked}
+                readOnly={editSkill.linked || !!editSkill.parseError || writing}
                 value={editSkill.meta.description}
                 onChange={(e) =>
                   setEditSkill({
@@ -450,7 +501,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
               正文
               <textarea
                 className="textarea mt-1 min-h-[280px]"
-                readOnly={editSkill.linked}
+                readOnly={editSkill.linked || !!editSkill.parseError || writing}
                 value={editSkill.body}
                 onChange={(e) => setEditSkill({ ...editSkill, body: e.target.value })}
               />
@@ -466,7 +517,11 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
                     对比和同步使用磁盘上已保存的内容
                   </div>
                 </div>
-                {!editSkill.linked && !comparing && source?.exists && differingCopies.length > 0 && (
+                {(independent || copies.filter(c => c.exists).length > 1) && <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={independent} disabled={writing || comparing} onChange={e => markIndependent(e.target.checked)} />
+                  独立管理同名副本
+                </label>}
+                {!editSkill.linked && !editSkill.parseError && !independent && !platformHint && !comparing && source?.exists && differingCopies.length > 0 && (
                   <button
                     type="button"
                     className="btn-secondary"
@@ -476,6 +531,14 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
                   </button>
                 )}
               </div>
+              {independent ? <p className="library-note">已标记为独立版本。保留文件比较，暂停同名副本同步，取消勾选可恢复。</p>
+                : platformHint && <>
+                  <p className="library-note">已暂停批量覆盖。可逐个比较，或勾选独立管理。</p>
+                  {reviewId && !skills.some(s => s.dirName === editSkill.dirName && s.parseError) &&
+                    <PlatformReview dirName={editSkill.dirName} reviewId={reviewId}
+                      confirmed={status === '已确认平台适配'} disabled={writing || comparing}
+                      refresh={() => refreshCopies(editSkill.dirName)} />}
+                </>}
               <div className="mt-3 space-y-2">
                 {comparing ? (
                   <p className="text-sm text-slate-500" role="status">正在比较副本…</p>
@@ -512,12 +575,12 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
                                   : 'text-amber-600 dark:text-amber-300'
                             }`}
                           >
-                            {!copy.exists ? '未安装' : same ? '内容一致' : '内容不同'}
+                            {!copy.exists ? '未安装' : eolOnly(copy) ? (strict ? '仅换行 · 严格比较' : '仅换行 · 已忽略') : same ? '内容一致' : '内容不同'}
                           </div>
                         </div>
                         <div className="flex shrink-0 gap-2">
                           {copy.linked && <span className="tag">链接 · 只读</span>}
-                          {!copy.exists && !copy.linked && !editSkill.linked ? (
+                          {!copy.exists && !copy.linked && !editSkill.linked && !independent && !editSkill.parseError ? (
                             <button
                               type="button"
                               className="btn-secondary"
@@ -525,7 +588,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
                             >
                               复制到此
                             </button>
-                          ) : copy.exists && !same ? (
+                          ) : copy.exists && (!same || eolOnly(copy)) ? (
                             <>
                               <button
                                 type="button"
@@ -537,7 +600,7 @@ export default function SkillsView({ config, platform, onCounts, openLibrary }: 
                               <button
                                 type="button"
                                 className="btn-secondary"
-                                disabled={editSkill.linked || copy.linked}
+                                disabled={editSkill.linked || copy.linked || !!editSkill.parseError || independent || same || writing}
                                 onClick={() => void syncTo(copy)}
                               >
                                 用当前版本覆盖

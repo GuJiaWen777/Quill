@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AppConfig, DesktopStatus, LibraryStart } from '@shared/types'
 import TopNav, { type ViewId } from './components/TopNav'
 import LibraryView from './views/LibraryView'
@@ -37,11 +37,14 @@ export default function App(): React.ReactElement {
 
   const reloadConfig = async (): Promise<void> => {
     const next = await window.quill.config.get()
-    if (!next.frameworks.some((f) => f.id === platform)) setPlatform('all')
+    if (next.disabledPlatforms?.includes(platform) || !next.frameworks.some((f) => f.id === platform)) setPlatform('all')
     setConfig(next)
   }
 
-  if (!config) {
+  const active = useMemo(() => config && ({
+    ...config, frameworks: config.activeRoots ?? config.frameworks
+  }), [config])
+  if (!config || !active) {
     return (
       <div className="flex h-screen items-center justify-center text-sm text-slate-500">
         加载中…
@@ -51,12 +54,12 @@ export default function App(): React.ReactElement {
 
   return (
     <div className="app-shell">
-      <TopNav desktop={desktop} current={view} onChange={next => { setStart('local'); setView(next) }} frameworks={config.frameworks}
+      <TopNav desktop={desktop} current={view} onChange={next => { setStart('local'); setView(next) }} frameworks={config.frameworks.filter(f => !config.disabledPlatforms?.includes(f.id))}
         platform={platform} onPlatform={setPlatform} counts={counts} />
       <main className="app-main">
-        {view === 'skills' && <SkillsView openLibrary={openLibrary} config={config} platform={platform} onCounts={setCounts} />}
-        {view === 'library' && <LibraryView start={start} config={config} />}
-        {view === 'archive' && <ArchiveView config={config} />}
+        {view === 'skills' && <SkillsView openSettings={() => setView('settings')} openLibrary={openLibrary} config={active} platform={platform} onCounts={setCounts} />}
+        {view === 'library' && <LibraryView start={start} config={active} />}
+        {view === 'archive' && <ArchiveView config={active} />}
         {view === 'prompts' && <PromptsView />}
         {view === 'settings' && <SettingsView desktop={desktop} config={config} onSaved={reloadConfig} />}
       </main>

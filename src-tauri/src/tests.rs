@@ -6,6 +6,7 @@ use std::fs;
 pub(crate) fn fixture() -> Result<(tempfile::TempDir, data::Config)> {
     let temp = tempfile::tempdir()?;
     let mut cfg = data::Config::load(temp.path())?;
+    cfg.disabled_platforms.clear();
     for fw in &mut cfg.frameworks {
         fw.path = temp.path().join("frameworks").join(&fw.id);
         fs::create_dir_all(&fw.path)?;
@@ -369,5 +370,262 @@ fn archives_cannot_write_outside_the_extraction_directory() -> Result<()> {
         assert!(crate::zip_extract::extract(&path, &dest, 1024).is_err());
         assert!(!temp.path().join("escape").exists());
     }
+    Ok(())
+}
+
+#[test]
+fn repair_yaml_preserves_other_fields_body_bom_and_stale_guard() -> Result<()> {
+    let (_root, cfg) = fixture()?;
+    let dir = cfg.fw("cursor")?.path.join("repair");
+    fs::create_dir_all(&dir)?;
+    let md = dir.join("SKILL.md");
+    let raw="\u{feff}---\r\nname: repair\r\ndescription: 中文场景: demo\r\nallowed-tools: Bash, Read\r\nextra:\r\n  key: true # keep\r\n---\r\n\r\ncode: text  \n";
+    fs::write(&md, raw)?;
+    let info = skills::read(&dir)?;
+    assert!(info["parseError"].as_str().unwrap().contains("第 3 行"));
+    let args = json!(["cursor", "repair", info["repairDigest"]]);
+    fs::write(&md, format!("{raw}more"))?;
+    assert!(skills::handle(&cfg, "skills:repair", &args).is_err());
+    assert!(skills::archives(&cfg)?.is_empty());
+    fs::write(&md, raw)?;
+    let result = skills::handle(&cfg, "skills:repair", &args)?;
+    assert!(result.get("parseError").is_none());
+    assert_eq!(result["meta"]["description"], "中文场景: demo");
+    assert_eq!(
+        fs::read_to_string(&md)?,
+        raw.replace("中文场景: demo", "\"中文场景: demo\"")
+    );
+    let archive = skills::archives(&cfg)?;
+    assert_eq!(
+        fs::read_to_string(
+            cfg.archive_path
+                .join(archive[0]["id"].as_str().unwrap())
+                .join("SKILL.md")
+        )?,
+        raw
+    );
+    for invalid in [
+        "description: [broken",
+        "description: demo: value # note",
+        "description: demo: value\nextra: [oops",
+    ] {
+        let text = format!("---\nname: demo\n{invalid}\n---\nbody");
+        fs::write(&md, &text)?;
+        let report = skills::read(&dir)?;
+        assert!(report.get("repairDigest").is_none());
+        assert!(skills::handle(&cfg, "skills:repair", &args).is_err());
+        assert!(skills::handle(&cfg,"skills:update",&json!([{"frameworkId":"cursor","dirName":"repair","name":"demo","description":"foo","body":"new"}])).is_err());
+        assert_eq!(fs::read_to_string(&md)?, text);
+    }
+    Ok(())
+}
+
+#[test]
+fn comparison_only_normalizes_utf8_crlf_across_chunks() -> Result<()> {
+    let (_root, cfg) = fixture()?;
+    let a = cfg.fw("cursor")?.path.join("test");
+    let b = cfg.fw("codex")?.path.join("test");
+    let content = format!(
+        "{}\r\n第二行\r\n{}你\r\n",
+        "a".repeat(131071),
+        "x".repeat(131059)
+    );
+    for (dir, md) in [(&a, content.clone()), (&b, content.replace("\r\n", "\n"))] {
+        fs::create_dir_all(dir)?;
+        fs::write(dir.join("SKILL.md"), md)?;
+    }
+    let all = || skills::handle(&cfg, "skills:copies", &json!(["test"]));
+    let dif = || skills::handle(&cfg, "skills:diff", &json!(["test", "cursor", "codex"]));
+    let copies = all()?;
+    let current = |id: &str| {
+        copies
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["frameworkId"] == id)
+            .unwrap()
+    };
+    assert_ne!(
+        current("cursor")["contentHash"],
+        current("codex")["contentHash"]
+    );
+    assert_eq!(
+        current("cursor")["normalizedHash"],
+        current("codex")["normalizedHash"]
+    );
+    assert_eq!(dif()?["files"][0]["lineEndingsOnly"], true);
+    for marker in [0, 0xff, 1] {
+        fs::write(a.join("data"), [marker, 13, 10])?;
+        fs::write(b.join("data"), [marker, 10])?;
+        assert_eq!(dif()?["files"][1]["lineEndingsOnly"], false);
+    }
+    fs::create_dir_all(a.join("agents"))?;
+    fs::write(a.join("agents/openai.yaml"), "x")?;
+    assert!(all()?
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["platformFiles"] == json!(["agents/openai.yaml"])));
+    Ok(())
+}
+
+#[test]
+fn platform_review_is_bound_to_the_compared_copies() -> Result<()> {
+    let (root, mut cfg) = fixture()?;
+    let group = "sample";
+    let read = |cfg: &data::Config| -> Result<Value> {
+        let copies = skills::handle(cfg, "skills:copies", &json!([group]))?;
+        Ok(copies
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["exists"] == true)
+            .unwrap()
+            .clone())
+    };
+    let a = cfg.fw("codex")?.path.join(group);
+    let b = cfg.fw("cursor")?.path.join(group);
+    for dir in [&a, &b] {
+        fs::create_dir_all(dir)?;
+        fs::write(dir.join("SKILL.md"), "same")?;
+    }
+    assert!(skills::set_platform_review(&mut cfg, group, "", true).is_err());
+    fs::create_dir(a.join("agents"))?;
+    fs::write(a.join("agents/openai.yaml"), "setting: true")?;
+    let id = read(&cfg)?["platformReviewId"].as_str().unwrap().to_owned();
+    skills::set_platform_review(&mut cfg, group, &id, true)?;
+    cfg.save(root.path())?;
+    let mut cfg = data::Config::load(root.path())?;
+    cfg.frameworks.reverse();
+    assert_eq!(read(&cfg)?["platformConfirmed"], true);
+    assert!(cfg.independent_skills.is_empty());
+
+    fs::write(b.join("extra.bin"), [1, 2])?;
+    assert_eq!(read(&cfg)?["platformConfirmed"], false);
+    assert!(skills::set_platform_review(&mut cfg, group, &id, true).is_err());
+    let next = read(&cfg)?["platformReviewId"].as_str().unwrap().to_owned();
+    skills::set_platform_review(&mut cfg, group, &next, true)?;
+    assert!(skills::set_platform_review(&mut cfg, group, &id, false).is_err());
+    skills::set_platform_review(&mut cfg, group, &next, false)?;
+    assert_eq!(read(&cfg)?["platformConfirmed"], false);
+    skills::set_platform_review(&mut cfg, group, &next, true)?;
+    let third = cfg
+        .frameworks
+        .iter()
+        .find(|f| f.id != "codex" && f.id != "cursor")
+        .unwrap()
+        .path
+        .join(group);
+    fs::create_dir_all(&third)?;
+    fs::write(third.join("SKILL.md"), "same")?;
+    assert_eq!(read(&cfg)?["platformConfirmed"], false);
+    assert!(skills::archives(&cfg)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn independent_sync_and_archived_overwrite_round_trip() -> Result<()> {
+    let (root, mut cfg) = fixture()?;
+    for id in ["codex", "cursor"] {
+        let dir = cfg.fw(id)?.path.join("review");
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("SKILL.md"), id)?;
+    }
+    let dest = cfg.fw("codex")?.path.join("review");
+    fs::write(dest.join("extra.bin"), [0, 255])?;
+    let args = json!(["cursor", "review", ["codex"]]);
+    cfg.independent_skills.insert("review".into());
+    cfg.save(root.path())?;
+    let mut cfg = data::Config::load(root.path())?;
+    assert!(skills::handle(&cfg, "skills:sync", &args).is_err());
+    assert!(skills::archives(&cfg)?.is_empty());
+    cfg.independent_skills.clear();
+    let archive = cfg.archive_path.clone();
+    cfg.archive_path = root.path().join("unwritable");
+    fs::write(&cfg.archive_path, "test")?;
+    assert!(skills::handle(&cfg, "skills:sync", &args).is_err());
+    assert_eq!(fs::read(dest.join("SKILL.md"))?, b"codex");
+    cfg.archive_path = archive;
+    skills::handle(&cfg, "skills:sync", &args)?;
+    assert_eq!(fs::read(dest.join("SKILL.md"))?, b"cursor");
+    let records = skills::archives(&cfg)?;
+    assert_eq!(records.len(), 1);
+    skills::handle(
+        &cfg,
+        "archive:restore",
+        &json!([records[0]["id"], ["codex"], true]),
+    )?;
+    assert_eq!(fs::read(dest.join("SKILL.md"))?, b"codex");
+    assert_eq!(fs::read(dest.join("extra.bin"))?, [0, 255]);
+    assert_eq!(skills::archives(&cfg)?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn shared_directory_survives_disabling_and_is_backed_up_once() -> Result<()> {
+    let (temp, mut cfg) = fixture()?;
+    data::db(temp.path())?;
+    let main = cfg.fw("codex")?.path.clone();
+    let alias = cfg
+        .frameworks
+        .iter_mut()
+        .find(|x| x.id == "pi-shared")
+        .unwrap();
+    alias.path = main
+        .to_string_lossy()
+        .to_uppercase()
+        .replace('\\', "/")
+        .into();
+    let dir = main.join("test");
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join("SKILL.md"), "shared")?;
+    let copies = skills::handle(&cfg, "skills:copies", &json!(["test"]))?;
+    assert_eq!(
+        copies
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["exists"] == true)
+            .count(),
+        1
+    );
+    assert_eq!(
+        backup::create(temp.path(), &cfg, &temp.path().join("shared.zip"), true)?["manifest"]
+            ["counts"]["skills"],
+        1
+    );
+    cfg.frameworks.reverse();
+    cfg.disabled_platforms.insert("codex".into());
+    assert_eq!(cfg.fw("codex")?.path, main);
+    assert_eq!(cfg.root_label(cfg.fw("codex")?), "Pi · 共享");
+    cfg.disabled_platforms.insert("pi".into());
+    assert!(cfg.fw("codex").is_err());
+    assert!(skills::handle(&cfg, "skills:remove", &json!(["codex", "test"])).is_err());
+    assert_eq!(
+        backup::create(temp.path(), &cfg, &temp.path().join("disabled.zip"), true)?["manifest"]
+            ["counts"]["skills"],
+        0
+    );
+    assert_eq!(fs::read_to_string(dir.join("SKILL.md"))?, "shared");
+    Ok(())
+}
+
+#[test]
+fn disabled_root_is_not_recreated_by_health_or_used_for_sync() -> Result<()> {
+    let (temp, mut cfg) = fixture()?;
+    let disabled = cfg.fw("cursor")?.path.clone();
+    fs::remove_dir(&disabled)?;
+    cfg.disabled_platforms.insert("cursor".into());
+    cfg.save(temp.path())?;
+    let cfg = data::Config::load(temp.path())?;
+    assert!(!health::scan(temp.path(), &cfg, None)?
+        .to_string()
+        .contains("Cursor"));
+    assert!(cfg.fw("cursor").is_err());
+    let source = cfg.fw("codex")?.path.join("test");
+    fs::create_dir_all(&source)?;
+    fs::write(source.join("SKILL.md"), "source")?;
+    let _ = skills::handle(&cfg, "skills:sync", &json!(["codex", "test", ["cursor"]]));
+    assert!(!disabled.exists());
     Ok(())
 }

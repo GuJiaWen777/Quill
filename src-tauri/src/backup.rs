@@ -47,7 +47,7 @@ pub fn create(root: &Path, cfg: &Config, path: &Path, include: bool) -> Result<V
     let mut refs = vec![];
     let mut sources = vec![(data, "data".to_string())];
     if include {
-        for f in &cfg.frameworks {
+        for f in cfg.active_frameworks() {
             for dir in dirs(&f.path)? {
                 if !dir.join("SKILL.md").is_file() {
                     continue;

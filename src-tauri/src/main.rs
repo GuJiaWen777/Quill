@@ -8,6 +8,7 @@ mod imports;
 mod library;
 mod library_git;
 mod marketplace;
+mod platforms;
 mod prompts;
 mod skills;
 #[cfg(test)]
@@ -59,7 +60,7 @@ fn watch(app: &AppHandle, cfg: &Config) -> Result<()> {
             }
         }
     })?;
-    for fw in &cfg.frameworks {
+    for fw in cfg.active_frameworks() {
         if fw.path.is_dir() {
             let _ = watcher.watch(&fw.path, RecursiveMode::Recursive);
         }
@@ -167,11 +168,19 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
     let _read = read_only.then(|| state.data_lock.read().unwrap());
     let mut cfg = Config::load(root)?;
     let v = match ch {
-        "config:get" => return Ok(json!(cfg)),
+        "config:get" => return cfg.for_ui(),
         "config:update" => {
             let mut updated = json!(cfg);
             for (k, v) in a[0].as_object().context("设置格式错误")? {
-                if k != "skillSources" {
+                if !matches!(
+                    k.as_str(),
+                    "skillSources"
+                        | "independentSkills"
+                        | "platformReviews"
+                        | "platformDefaults"
+                        | "detectedPlatforms"
+                        | "activeRoots"
+                ) {
                     updated[k] = v.clone();
                 }
             }
@@ -187,11 +196,31 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
                 })
             });
             cfg.save(root)?;
-            if a[0]["frameworks"].is_array() {
+            if a[0]["frameworks"].is_array() || a[0]["disabledPlatforms"].is_array() {
                 watch(app, &cfg)?;
             }
             app.emit("theme:changed", ())?;
-            json!(cfg)
+            cfg.for_ui()?
+        }
+        "skills:setPlatformReview" => {
+            skills::set_platform_review(
+                &mut cfg,
+                data::text(&a[0])?,
+                data::text(&a[1])?,
+                a[2].as_bool().context("请选择是否确认平台适配。")?,
+            )?;
+            cfg.save(root)?;
+            Value::Null
+        }
+        "skills:setIndependent" => {
+            let name = skills::segment(data::text(&a[0])?)?;
+            if a[1].as_bool().context("请选择是否独立管理。")? {
+                cfg.independent_skills.insert(name.into());
+            } else {
+                cfg.independent_skills.remove(name);
+            }
+            cfg.save(root)?;
+            Value::Null
         }
         "health:check" => health::scan(root, &cfg, None)?,
         "health:fix" => health::scan(root, &cfg, Some(text(&a[0])?))?,
@@ -228,6 +257,9 @@ fn dispatch(app: &AppHandle, ch: &str, a: &Value) -> Result<Value> {
     if matches!(
         ch,
         "updates:bind"
+            | "skills:setIndependent"
+            | "skills:setPlatformReview"
+            | "skills:repair"
             | "skills:update"
             | "skills:remove"
             | "skills:create"

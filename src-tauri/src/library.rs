@@ -200,7 +200,7 @@ fn hash(dir: &Path) -> Result<String> {
 fn inventory(cfg: &Config) -> Result<(Entries, Vec<Value>)> {
     let mut live = Entries::new();
     let mut skipped = vec![];
-    for fw in &cfg.frameworks {
+    for fw in cfg.active_frameworks() {
         if !fw.path.is_dir() {
             continue;
         }
