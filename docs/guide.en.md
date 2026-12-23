@@ -10,6 +10,8 @@ Choose the [Windows x64 installer](https://github.com/GuJiaWen777/Quill/releases
 Get-FileHash -Algorithm SHA256 -Path .\Quill-1.10.0-*-x64.* | Format-List Path, Hash
 ```
 
+Automated builds started after v1.10.0. For later packages with a `SHA256SUMS.txt` file, use the matching [checksum and provenance instructions](release.md#english). [Privacy](../PRIVACY.md#english) · [Security](../SECURITY.md#report-privately) · [MIT license](../LICENSE)
+
 ## Installation and upgrades
 
 Use the x64 installer for Windows startup integration. The portable ZIP requires an existing WebView2 runtime. Extract all files to a writable folder and keep `portable.txt` and the DLL next to `quill.exe`. A portable copy keeps its database, preferences, default archives and browser data in `data/`. External skills and custom folders stay at their configured locations.
@@ -87,6 +89,6 @@ Import UTF-8 Markdown or JSON from **Prompts**. Preview up to 1,000 prompts or 1
 
 ## Development
 
-Install Node.js 22.18+, stable Rust, a Windows x64 toolchain and WebView2. Run `npm ci`, then `npm run dev` or `npm run build`. The first build downloads Rust dependencies and packaging tools. Build outputs remain in `release/`.
+Install Node.js 22.18+, stable Rust, a Windows x64 toolchain and WebView2. Run `npm ci`, then `npm run dev` or `npm run build`. The first build downloads Rust dependencies and packaging tools. Full builds write both packages and `SHA256SUMS.txt` to `release/`. Verify them with `node scripts/release.mjs verify`.
 
 Run `npm test` for unit checks. After building, use `npm run test:preferences`, `test:platforms`, `test:portable`, `test:e2e`, `test:safety`, `test:setup` and `test:import` with npm run. Desktop tests use temporary profiles. Set `QUILL_TEST_PREVIOUS_ZIP` to a trusted earlier portable ZIP for history compatibility and `QUILL_TEST_MIGRATION_ROOT` to an existing format 2 checkout for a temporary restore. Remote write tests require a separate, explicitly selected test repository.

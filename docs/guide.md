@@ -12,6 +12,8 @@ Windows x64 用户可选择[安装版 EXE](https://github.com/GuJiaWen777/Quill/
 Get-FileHash -Algorithm SHA256 -Path .\Quill-1.10.0-*-x64.* | Format-List Path, Hash
 ```
 
+v1.10.0 发布后引入了自动构建。较新的构建如附带 `SHA256SUMS.txt`，请使用同一构建的清单和[来源证明校验步骤](release.md)。[隐私说明](../PRIVACY.md) · [安全反馈](../SECURITY.md) · [MIT 许可](../LICENSE)
+
 ## 首次使用
 
 1. 运行安装程序，或将便携包完整解压后打开 `quill.exe`。两者均使用 WebView2，安装版可在缺少运行时时联网获取。
@@ -243,7 +245,7 @@ npm run test:preferences
 npm run test:portable
 ```
 
-`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 生成 Windows 安装包和便携 ZIP，不上传。仅构建便携版可用 `npm run portable`，然后运行 `npm run test:portable` 验证。打包 ZIP 使用 Windows 自带的 `tar.exe`。构建后 `preview` 可直接运行。`npm run test:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Quill。可设置 `QUILL_TEST_EXE` 指向另一个待测程序。设置 `QUILL_TEST_AUTO_CAPTURE=1` 后还会等待一次后台自动收录。设置 `QUILL_TEST_GITHUB_URL` 为公开 Skill 目录链接后，端到端测试还会在临时目录中验证真实下载、差异预览和选择性更新。
+`dev` 编译并运行本地应用，修改源码后需重新运行。首次编译会下载 Rust 依赖和 NSIS 打包工具。`build` 和 `release` 生成 Windows 安装包、便携 ZIP 以及 `SHA256SUMS.txt`，不上传。可运行 `node scripts/release.mjs verify` 比对。仅构建便携版可用 `npm run portable`，然后运行 `npm run test:portable` 验证。打包 ZIP 使用 Windows 自带的 `tar.exe`。构建后 `preview` 可直接运行。`npm run test:e2e` 使用临时用户目录和独立实例，不需要退出正在使用的 Quill。可设置 `QUILL_TEST_EXE` 指向另一个待测程序。设置 `QUILL_TEST_AUTO_CAPTURE=1` 后还会等待一次后台自动收录。设置 `QUILL_TEST_GITHUB_URL` 为公开 Skill 目录链接后，端到端测试还会在临时目录中验证真实下载、差异预览和选择性更新。
 
 `npm run test:preferences` 验证偏好迁移、语言、未保存提示、缓存清理、重置与窗口行为。
 

@@ -16,6 +16,7 @@
   &nbsp; · &nbsp; <a href="#skill-版本库与换机">版本库与换机</a>
   &nbsp; · &nbsp; <a href="docs/guide.md">使用指南</a>
   &nbsp; · &nbsp; <a href="README.en.md">English</a>
+  &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -151,6 +152,14 @@ Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`cod
 - 在「设置 → 备份与恢复」中**导出备份**，可选择包含已启用目录中的 Skill。每日自动备份只保存 Prompt、配置和归档，默认保留最近 7 份，可改为 1–365 份。
 - 在「设置 → 关于 Quill」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
 
+## 许可、隐私与安全
+
+Quill 的项目代码采用 [MIT 许可证](LICENSE)。第三方依赖沿用各自的许可，见 [Git 组件声明](src-tauri/GIT-NOTICES.txt)。使用本地功能无需账号。联网检查、备份与私有仓库同步的数据范围见[隐私说明](PRIVACY.md)。安全问题请使用[私密反馈渠道](SECURITY.md)。
+
+### Code signing policy
+
+v1.10.0 尚未进行 Windows 代码签名，可对照[当时发布的 SHA-256](https://github.com/GuJiaWen777/Quill/releases/tag/v1.10.0)。后续 [Windows 自动构建](https://github.com/GuJiaWen777/Quill/actions/workflows/windows.yml)提供校验清单，主分支和版本标签构建另有 GitHub 来源证明。[校验步骤](docs/release.md) · [签名申请准备与计划](docs/signpath.md#code-signing-policy)
+
 ## 本地开发
 
 Quill 使用 Tauri 2、Rust、React 和 SQLite。需要 Node.js 22.18+、Rust stable、Windows x64 编译工具链和 WebView2。在仓库根目录运行以下命令。
@@ -160,4 +169,4 @@ npm ci
 npm run dev
 ```
 
-运行 `npm run build` 在 `release/` 生成 v1.10.0 安装版和便携版。测试与打包命令见[开发指南](docs/guide.md#开发)，后端模块见[代码结构](docs/guide.md#代码结构)。
+运行 `npm run build` 在 `release/` 生成安装版、便携版和 `SHA256SUMS.txt`。运行 `node scripts/release.mjs verify` 检查两个包的摘要。测试与打包命令见[开发指南](docs/guide.md#开发)，后端模块见[代码结构](docs/guide.md#代码结构)。

@@ -30,6 +30,14 @@ Save open editors and quit Quill from the tray before upgrading. Reuse the insta
 
 ![Quill settings in an isolated profile with a custom shortcut](docs/screenshots/settings-en.png)
 
+## License, privacy and security
+
+Quill project code uses the [MIT License](LICENSE). Dependencies keep their own licenses. See the [Git component notices](src-tauri/GIT-NOTICES.txt), [privacy notice](PRIVACY.md#english) and [private vulnerability reporting instructions](SECURITY.md#report-privately).
+
+### Code signing policy
+
+The original v1.10.0 packages are unsigned. Use their [published SHA-256 values](https://github.com/GuJiaWen777/Quill/releases/tag/v1.10.0). Subsequent [Windows builds](https://github.com/GuJiaWen777/Quill/actions/workflows/windows.yml) include checksums. Main and version tag builds add GitHub provenance attestations. See [verification steps](docs/release.md#english) and the [proposed signing policy](docs/signpath.md#code-signing-policy).
+
 ## Build on Windows x64
 
 Use Node.js 22.18+, stable Rust, a Windows compiler toolchain and WebView2.
@@ -37,9 +45,10 @@ Use Node.js 22.18+, stable Rust, a Windows compiler toolchain and WebView2.
 ```powershell
 npm ci
 npm run build
+node scripts/release.mjs verify
 npm test
 npm run test:preferences
 npm run test:portable
 ```
 
-The build creates `release/Quill-1.10.0-Setup-x64.exe` and `release/Quill-1.10.0-Portable-x64.zip`. It does not publish them. See the [guide](docs/guide.en.md#development) for additional checks.
+The build creates `release/Quill-1.10.0-Setup-x64.exe`, `release/Quill-1.10.0-Portable-x64.zip` and `release/SHA256SUMS.txt`. Publishing remains manual. See the [guide](docs/guide.en.md#development) for additional checks.
