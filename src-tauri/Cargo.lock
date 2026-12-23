@@ -3039,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "quill"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3062,6 +3062,8 @@ dependencies = [
  "ureq",
  "uuid",
  "walkdir",
+ "webview2-com",
+ "windows-core",
  "winreg",
  "zip",
 ]

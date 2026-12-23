@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useId, useRef } from 'react'
 import { isTopModal, popModal, pushModal } from '../lib/modal-stack'
 import { CloseIcon } from './icons'
@@ -66,8 +67,8 @@ export default function Modal({
             <button
               type="button"
               className="icon-btn"
-              aria-label="关闭"
-              title="关闭"
+              aria-label={tr("关闭")}
+              title={tr("关闭")}
               onClick={onClose}
             >
               <CloseIcon />

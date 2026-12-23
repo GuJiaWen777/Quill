@@ -229,6 +229,7 @@ fn automatic_backups_rotate_only_after_success() -> Result<()> {
         backup::daily_backup(
             root,
             chrono::NaiveDate::from_ymd_opt(2026, 12, day).unwrap(),
+            7,
         )
     };
     let dest = root.join("auto-backups");
@@ -627,5 +628,58 @@ fn disabled_root_is_not_recreated_by_health_or_used_for_sync() -> Result<()> {
     fs::write(source.join("SKILL.md"), "source")?;
     let _ = skills::handle(&cfg, "skills:sync", &json!(["codex", "test", ["cursor"]]));
     assert!(!disabled.exists());
+    Ok(())
+}
+
+#[test]
+fn custom_retention_never_rotates_manual_backups_or_rotates_before_success() -> Result<()> {
+    let (dir, _) = fixture()?;
+    let root = dir.path();
+    let daily = |day, n| {
+        backup::daily_backup(
+            root,
+            chrono::NaiveDate::from_ymd_opt(2026, 10, day).unwrap(),
+            n,
+        )
+    };
+    daily(1, 14)?;
+    let folder = backup::backup_dir(root);
+    let first = folder.join("Quill-auto-2026-10-01.zip");
+    let manual = folder.join("my-backup.zip");
+    fs::write(&manual, "keep")?;
+    daily(2, 14)?;
+    daily(2, 1)?;
+    assert!(first.exists());
+    assert!(daily(3, 0).is_err());
+    assert!(daily(3, 366).is_err());
+    assert!(first.exists());
+    daily(3, 1)?;
+    assert!(!first.exists() && !folder.join("Quill-auto-2026-10-02.zip").exists());
+    assert!(folder.join("Quill-auto-2026-10-03.zip").is_file());
+    assert_eq!(fs::read_to_string(manual)?, "keep");
+    Ok(())
+}
+
+#[test]
+fn desktop_migration_distinguishes_existing_and_new_profiles() -> Result<()> {
+    use crate::desktop::Preferences;
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("desktop.json");
+    let old = Preferences::initial(temp.path(), false)?;
+    assert_eq!(old.language, "zh-CN");
+    assert!(!path.exists());
+    let fresh = Preferences::initial(temp.path(), true)?;
+    assert_eq!(fresh.language, "system");
+    assert_eq!(Preferences::load(temp.path()).language, "system");
+    let previous = json!({"shortcut":"Ctrl+Alt+F10","autoBackup":true,"autoCheck":true,"language":"x","closeAction":"invalid","retention":0});
+    fs::write(&path, serde_json::to_vec(&previous)?)?;
+    let prefs = Preferences::initial(temp.path(), false)?;
+    assert_eq!(prefs.language, "zh-CN");
+    assert_eq!(prefs.close_action, "tray");
+    assert_eq!(prefs.retention, 7);
+    let stored = json!(prefs);
+    for field in ["shortcut", "autoBackup", "autoCheck"] {
+        assert_eq!(stored[field], previous[field]);
+    }
     Ok(())
 }

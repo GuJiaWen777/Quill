@@ -1,11 +1,12 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import type { DesktopStatus, Framework } from '@shared/types'
 import quillIcon from '../../../../src-tauri/icons/icon.png'
 import { showError } from '../lib/errors'
 import { PromptIcon } from './icons'
 
-const pages = { skills: 'Skills', prompts: 'Prompts', archive: '归档', library: '版本库', settings: '设置' }
-export type ViewId = keyof typeof pages
+const pageNames = () => ({ skills: 'Skills', prompts: 'Prompts', archive: tr("归档"), library: tr("版本库"), settings: tr("设置") })
+export type ViewId = keyof ReturnType<typeof pageNames>
 
 interface Props {
   desktop?: DesktopStatus
@@ -27,9 +28,9 @@ function WindowButtons(): React.ReactElement {
     return () => window.removeEventListener('resize', update)
   }, [controls])
   const buttons = [
-    ['minimize', '最小化', controls.minimize],
-    [maximized ? 'restore' : 'maximize', maximized ? '还原' : '最大化', controls.toggleMaximize],
-    ['close', '关闭到托盘', controls.close]
+    ['minimize', tr("最小化"), controls.minimize],
+    [maximized ? 'restore' : 'maximize', maximized ? tr("还原") : tr("最大化"), controls.toggleMaximize],
+    ['close', tr("关闭窗口"), controls.close]
   ] as const
   return (
     <div className="caption-controls">
@@ -45,10 +46,16 @@ function WindowButtons(): React.ReactElement {
 
 export default function TopNav({ desktop, current, onChange, frameworks, platform, onPlatform, counts }: Props): React.ReactElement {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar') === 'collapsed')
+  useEffect(() => {
+    const reset = () => setCollapsed(false)
+    window.addEventListener('quill:reset', reset)
+    return () => window.removeEventListener('quill:reset', reset)
+  }, [])
   const toggle = (): void => {
     localStorage.setItem('sidebar', collapsed ? 'open' : 'collapsed')
     setCollapsed(!collapsed)
   }
+  const pages = pageNames()
   const navigate = (page: ViewId): React.ReactElement => (
     <button type="button" key={page} title={pages[page]} aria-label={pages[page]}
       data-testid={'nav-' + page} aria-current={current === page ? 'page' : undefined}
@@ -65,9 +72,9 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
         <div className="brand" data-tauri-drag-region="">
           <strong><img src={quillIcon} alt="" width="24" height="24" draggable={false} />Quill</strong>
           <button className="icon-btn" onClick={toggle} aria-expanded={!collapsed}
-            title={collapsed ? '展开侧栏' : '收起侧栏'}><PromptIcon name="sidebar" /></button>
+            title={collapsed ? tr("展开侧栏") : tr("收起侧栏")}><PromptIcon name="sidebar" /></button>
         </div>
-        <nav className="nav-tabs" aria-label="资源库">
+        <nav className="nav-tabs" aria-label={tr("资源库")}>
           {navigate('skills')}
           {navigate('prompts')}
           {navigate('archive')}
@@ -75,8 +82,8 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
         </nav>
         {current === 'skills' && !collapsed && (
           <div className="platforms">
-            <h2>平台</h2>
-            {[{ id: 'all', name: '全部平台' }, ...platforms].map((fw) => (
+            <h2>{tr("平台")}</h2>
+            {[{ id: 'all', name: tr("全部平台") }, ...platforms].map((fw) => (
               <button key={fw.id} aria-pressed={platform === fw.id} onClick={() => onPlatform(fw.id)}>
                 <span className="truncate">{fw.name}</span>
                 <span className="platform-count">{counts[fw.id]}</span>
@@ -88,20 +95,20 @@ export default function TopNav({ desktop, current, onChange, frameworks, platfor
       </aside>
       <header className="top-nav" data-tauri-drag-region="">
         <div className="crumbs">
-          {current !== 'settings' && <span>资源库</span>}
+          {current !== 'settings' && <span>{tr("资源库")}</span>}
           <h1>{pages[current]}</h1>
           {current === 'skills' && active && <strong>{active.name}</strong>}
         </div>
         {desktop?.available && (
           <button className="btn-ghost release-notice" onClick={() => onChange('settings')}>
-            新版本 {desktop.available}
+            {tr("新版本")} {desktop.available}
           </button>
         )}
         <button type="button" className="quick-launch" data-testid="quick-launch"
-          title="选择 Prompt 复制，也可单击系统托盘图标"
-          onClick={() => void window.quill.quick.show().catch((error) => showError(error, '打开快速复制失败'))}>
-          <PromptIcon name="copy" /> 快速复制
-          <kbd>{desktop ? (desktop.registered ? desktop.shortcut.split('+').join(' ') : '快捷键不可用')
+          title={tr("选择 Prompt 复制，也可单击系统托盘图标")}
+          onClick={() => void window.quill.quick.show().catch((error) => showError(error, tr("打开快速复制失败")))}>
+          <PromptIcon name="copy" /> {tr("快速复制")}
+          <kbd>{desktop ? (desktop.registered ? desktop.shortcut.split('+').join(' ') : tr("快捷键不可用"))
             : 'Ctrl Shift Space'}</kbd>
         </button>
         <WindowButtons />

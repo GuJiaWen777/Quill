@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useId, useRef } from 'react'
 import { isTopModal, popModal, pushModal } from '../lib/modal-stack'
 
@@ -13,7 +14,7 @@ export default function ConfirmDialog({
   message,
   onConfirm,
   onCancel,
-  confirmLabel = '确认',
+  confirmLabel = tr("确认"),
   danger
 }: Props): React.ReactElement {
   const titleId = useId()
@@ -55,7 +56,7 @@ export default function ConfirmDialog({
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className="btn-secondary" onClick={onCancel}>
-            取消
+            {tr("取消")}
           </button>
           <button
             type="button"

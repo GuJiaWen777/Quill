@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import type { TextDiffLine } from '@shared/text-diff'
 
@@ -32,7 +33,7 @@ interface Props {
   emptyLabel?: string
 }
 
-export default function LineDiff({ lines, emptyLabel = '没有差异' }: Props): React.ReactElement {
+export default function LineDiff({ lines, emptyLabel = tr("没有差异") }: Props): React.ReactElement {
   const [expanded, setExpanded] = useState(false)
   const [page, setPage] = useState(0)
   const compact = useMemo(() => {
@@ -58,17 +59,17 @@ export default function LineDiff({ lines, emptyLabel = '没有差异' }: Props):
                 setPage(0)
               }}
             >
-              {expanded ? '折叠未改动行' : '展开未改动行'}
+              {expanded ? tr("折叠未改动行") : tr("展开未改动行")}
             </button>
           )}
           {pages > 1 && (
             <>
               <button type="button" className="btn-ghost" disabled={!page} onClick={() => setPage(page - 1)}>
-                上一页
+                {tr("上一页")}
               </button>
               <span>{page + 1} / {pages}</span>
               <button type="button" className="btn-ghost" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-                下一页
+                {tr("下一页")}
               </button>
             </>
           )}
@@ -76,7 +77,7 @@ export default function LineDiff({ lines, emptyLabel = '没有差异' }: Props):
       )}
       {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((line, index) => line.type === 'gap' ? (
         <div key={index} className="bg-slate-100 px-2 text-slate-500 dark:bg-slate-900">
-          ⋯ 已折叠 {line.count} 行未改动内容
+          {tr("⋯ 已折叠")} {line.count} {tr("行未改动内容")}
         </div>
       ) : (
         <div

@@ -1,3 +1,4 @@
+import { tr, locale } from '../lib/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { extractPlaceholders } from '@shared/prompt-placeholders'
 import { normalizePromptTags } from '@shared/prompt-tags'
@@ -7,14 +8,14 @@ import Modal from '../components/Modal'
 import PromptImport from '../components/PromptImport'
 import PlaceholderDialog from '../components/PlaceholderDialog'
 import RevisionHistory from '../components/RevisionHistory'
-import { examples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
+import { builtInExamples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
 import { PromptIcon, SearchIcon } from '../components/icons'
 import { showError } from '../lib/errors'
 
 type CopyTarget = { prompt: PromptChoice; placeholders: string[] }
 
 function formatUpdatedAt(value: string): string {
-  return new Date(value).toLocaleString('zh-CN', {
+  return new Date(value).toLocaleString(locale(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -75,13 +76,13 @@ export default function PromptsView(): React.ReactElement {
       await window.quill.prompts.favorite(prompt.id, !prompt.favorite)
       setPrompts((items) => items.map((p) => p.id === prompt.id ? { ...p, favorite: !prompt.favorite } : p))
     } catch (error) {
-      showError(error, '收藏失败')
+      showError(error, tr("收藏失败"))
     }
   }
 
   const showingExamples = source === 'examples' || (source === null && prompts.length === 0)
   const visiblePrompts = useMemo(() => {
-    if (showingExamples) return searchChoices(examples, search)
+    if (showingExamples) return searchChoices(builtInExamples(), search)
     const items = activeCategory === ''
       ? prompts
       : prompts.filter((prompt) => activeCategory === '-'
@@ -114,7 +115,7 @@ export default function PromptsView(): React.ReactElement {
     draft !== null && (JSON.stringify(draft) !== baseline || tagInput.trim() !== '')
 
   const closeEditor = (): void => {
-    if (isDirty && !confirm('有未保存的修改，确定关闭吗？')) return
+    if (isDirty && !confirm(tr("有未保存的修改，确定关闭吗？"))) return
     setHistoryOpen(false)
     setCopyTarget(null)
     setDraft(null)
@@ -125,7 +126,7 @@ export default function PromptsView(): React.ReactElement {
     const now = new Date().toISOString()
     openEditor({
       id: '',
-      title: example?.title ?? '新 Prompt',
+      title: example?.title ?? tr("新 Prompt"),
       body: example?.body ?? '',
       tags: example?.tags ?? (tag ? [tag] : []),
       createdAt: now,
@@ -150,7 +151,7 @@ export default function PromptsView(): React.ReactElement {
       openEditor(saved)
       return saved
     } catch (error) {
-      showError(error, '保存 Prompt 失败')
+      showError(error, tr("保存 Prompt 失败"))
       return null
     }
   }
@@ -180,7 +181,7 @@ export default function PromptsView(): React.ReactElement {
       if (copyTimer.current) window.clearTimeout(copyTimer.current)
       copyTimer.current = window.setTimeout(() => setCopiedId(null), 1500)
     } catch (error) {
-      showError(error, '复制失败')
+      showError(error, tr("复制失败"))
     }
   }
 
@@ -196,18 +197,18 @@ export default function PromptsView(): React.ReactElement {
     if (!saved) return
     try {
       const path = await window.quill.prompts.exportOne(saved.id)
-      alert(`已导出到：${path}`)
+      alert(tr("已导出到：{0}", path))
     } catch (error) {
-      showError(error, '导出失败')
+      showError(error, tr("导出失败"))
     }
   }
 
   const exportAll = async (): Promise<void> => {
     try {
       const paths = await window.quill.prompts.exportAll()
-      alert(`已导出 ${paths.length} 个文件`)
+      alert(tr("已导出 {0} 个文件", paths.length))
     } catch (error) {
-      showError(error, '导出全部 Prompt 失败')
+      showError(error, tr("导出全部 Prompt 失败"))
     }
   }
 
@@ -219,7 +220,7 @@ export default function PromptsView(): React.ReactElement {
       setDeleteId(null)
       await loadList()
     } catch (error) {
-      showError(error, '删除 Prompt 失败')
+      showError(error, tr("删除 Prompt 失败"))
     }
   }
 
@@ -228,7 +229,7 @@ export default function PromptsView(): React.ReactElement {
       const next = await window.quill.prompts.createCategory(name)
       setCategories(next)
     } catch (error) {
-      showError(error, '创建分类失败')
+      showError(error, tr("创建分类失败"))
     }
   }
 
@@ -239,7 +240,7 @@ export default function PromptsView(): React.ReactElement {
       if (activeCategory === '#' + oldName) setActiveCategory('#' + newName)
       await loadList()
     } catch (error) {
-      showError(error, '重命名分类失败')
+      showError(error, tr("重命名分类失败"))
     }
   }
 
@@ -250,7 +251,7 @@ export default function PromptsView(): React.ReactElement {
       if (activeCategory === '#' + name) setActiveCategory('')
       await loadList()
     } catch (error) {
-      showError(error, '删除分类失败')
+      showError(error, tr("删除分类失败"))
     }
   }
 
@@ -258,13 +259,13 @@ export default function PromptsView(): React.ReactElement {
     <div className="page-shell prompt-library">
       <header className="command-header">
         <div className="flex items-center justify-between gap-4">
-          <div className="prompt-sources" aria-label="Prompt 来源" role="group">
+          <div className="prompt-sources" aria-label={tr("Prompt 来源")} role="group">
             <button type="button" aria-pressed={!showingExamples && (!source || source === 'mine')} onClick={() => setSource('mine')}>
-              我的 Prompt <span>{prompts.length}</span>
+              {tr("我的 Prompt")} <span>{prompts.length}</span>
             </button>
-            <button type="button" aria-pressed={source === 'favorites'} onClick={() => setSource('favorites')}>收藏</button>
-            <button type="button" aria-pressed={source === 'recent'} onClick={() => setSource('recent')}>最近使用</button>
-            <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>示例</button>
+            <button type="button" aria-pressed={source === 'favorites'} onClick={() => setSource('favorites')}>{tr("收藏")}</button>
+            <button type="button" aria-pressed={source === 'recent'} onClick={() => setSource('recent')}>{tr("最近使用")}</button>
+            <button type="button" aria-pressed={showingExamples} onClick={() => setSource('examples')}>{tr("示例")}</button>
           </div>
           <div className="flex items-center gap-2">
             <PromptImport api={window.quill.desktop} onImported={() => {
@@ -275,11 +276,11 @@ export default function PromptsView(): React.ReactElement {
             }} />
             {prompts.length > 0 && (
               <button type="button" className="btn-ghost" onClick={() => void exportAll()}>
-                导出全部
+                {tr("导出全部")}
               </button>
             )}
             <button type="button" className="btn-primary" data-testid="prompt-new" onClick={() => createNew()}>
-              <PromptIcon name="plus" /> 新建 Prompt
+              <PromptIcon name="plus" /> {tr("新建 Prompt")}
             </button>
           </div>
         </div>
@@ -290,24 +291,24 @@ export default function PromptsView(): React.ReactElement {
             <input
               className="input"
               type="search"
-              aria-label="搜索 Prompt"
-              placeholder="搜索标题、正文或分类"
+              aria-label={tr("搜索 Prompt")}
+              placeholder={tr("搜索标题、正文或分类")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {showingExamples ? <span className="ml-auto text-xs text-[var(--text-2)]">试用示例，保存后加入我的 Prompt</span> : (
+          {showingExamples ? <span className="ml-auto text-xs text-[var(--text-2)]">{tr("试用示例，保存后加入我的 Prompt")}</span> : (
             <>
-              <select className="input" aria-label="筛选分类" value={activeCategory}
+              <select className="input" aria-label={tr("筛选分类")} value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}>
-                <option value="">全部分类</option>
-                <option value="-">未分类 ({uncategorizedCount})</option>
+                <option value="">{tr("全部分类")}</option>
+                <option value="-">{tr("未分类 (")}{uncategorizedCount})</option>
                 {categories.map(({ name, promptCount }) => (
                   <option key={name} value={'#' + name}>{name} ({promptCount})</option>
                 ))}
               </select>
               <button type="button" className="btn-ghost" onClick={() => setManageCategoriesOpen(true)}>
-                管理分类
+                {tr("管理分类")}
               </button>
             </>
           )}
@@ -317,27 +318,27 @@ export default function PromptsView(): React.ReactElement {
       <section className="content-scroll">
         {status !== 'ready' ? (
           <div className="empty-state" role="status">
-            {status === 'loading' ? '正在读取 Prompt…' : (
-              <button className="btn-secondary" onClick={refresh}>读取失败，点击重试</button>
+            {status === 'loading' ? tr("正在读取 Prompt…") : (
+              <button className="btn-secondary" onClick={refresh}>{tr("读取失败，点击重试")}</button>
             )}
           </div>
         ) : visiblePrompts.length === 0 ? (
           <div className="empty-state">
             {search.trim() || (activeCategory && !showingExamples) ? (
               <>
-                <p className="empty-state-title">没有匹配的 Prompt</p>
+                <p className="empty-state-title">{tr("没有匹配的 Prompt")}</p>
                 <button className="btn-secondary" onClick={() => { setSearch(''); setActiveCategory('') }}>
-                  清除筛选
+                  {tr("清除筛选")}
                 </button>
               </>
             ) : (
               <>
                 <p className="empty-state-title">
-                  {source === 'favorites' ? '点击 Prompt 旁的星标即可收藏' :
-                    source === 'recent' ? '复制过的个人 Prompt 会显示在这里' : '还没有保存过 Prompt'}
+                  {source === 'favorites' ? tr("点击 Prompt 旁的星标即可收藏") :
+                    source === 'recent' ? tr("复制过的个人 Prompt 会显示在这里") : tr("还没有保存过 Prompt")}
                 </p>
                 <button className="btn-secondary" onClick={() => setSource(prompts.length ? 'mine' : 'examples')}>
-                  {prompts.length ? '查看我的 Prompt' : '从示例开始'}
+                  {prompts.length ? tr("查看我的 Prompt") : tr("从示例开始")}
                 </button>
               </>
             )}
@@ -350,14 +351,14 @@ export default function PromptsView(): React.ReactElement {
                 <article key={prompt.id} className="prompt-row">
                   {!showingExamples && (
                     <button className="icon-btn favorite" aria-pressed={!!prompt.favorite}
-                      title={prompt.favorite ? '取消收藏' : '收藏'} onClick={() => void toggleFavorite(prompt)}>
+                      title={prompt.favorite ? tr("取消收藏") : tr("收藏")} onClick={() => void toggleFavorite(prompt)}>
                       <PromptIcon name="star" />
                     </button>
                   )}
                   <button
                     type="button"
                     className="prompt-edit"
-                    title={showingExamples ? '编辑并另存为我的 Prompt' : '编辑 Prompt'}
+                    title={showingExamples ? tr("编辑并另存为我的 Prompt") : tr("编辑 Prompt")}
                     onClick={() => prompt.updatedAt === undefined ? createNew(prompt) : openEditor(prompt)}
                   >
                     {showingExamples && <PromptIcon name={prompt.id} className="prompt-symbol" />}
@@ -370,11 +371,11 @@ export default function PromptsView(): React.ReactElement {
                     </span>
                   </button>
                   {showingExamples && (
-                    <button type="button" className="btn-ghost" onClick={() => createNew(prompt)}>使用模板</button>
+                    <button type="button" className="btn-ghost" onClick={() => createNew(prompt)}>{tr("使用模板")}</button>
                   )}
                   <button type="button" className="btn-secondary prompt-copy" data-copied={copied}
                     aria-live="polite" onClick={() => copyPrompt(prompt)}>
-                    <PromptIcon name={copied ? 'check' : 'copy'} /> {copied ? '已复制' : '复制'}
+                    <PromptIcon name={copied ? 'check' : 'copy'} /> {copied ? tr("已复制") : tr("复制")}
                   </button>
                 </article>
               )
@@ -386,7 +387,7 @@ export default function PromptsView(): React.ReactElement {
       {draft && (
         <Modal
           open
-          title={draft.id ? '编辑 Prompt' : '新建 Prompt'}
+          title={draft.id ? tr("编辑 Prompt") : tr("新建 Prompt")}
           onClose={closeEditor}
           headerActions={
             <>
@@ -396,11 +397,11 @@ export default function PromptsView(): React.ReactElement {
                   className="btn-secondary"
                   onClick={() => setHistoryOpen(true)}
                 >
-                  历史
+                  {tr("历史")}
                 </button>
               )}
               <button type="button" className="btn-secondary" onClick={() => copyPrompt(draft)}>
-                {copiedId === draft.id ? '已复制' : '复制'}
+                {copiedId === draft.id ? tr("已复制") : tr("复制")}
               </button>
             </>
           }
@@ -413,11 +414,11 @@ export default function PromptsView(): React.ReactElement {
                   className="btn-danger"
                   onClick={() => setDeleteId(draft.id)}
                 >
-                  删除
+                  {tr("删除")}
                 </button>
               )}
               <button type="button" className="btn-secondary" onClick={() => void exportOne()}>
-                导出
+                {tr("导出")}
               </button>
               <button
                 type="button"
@@ -425,7 +426,7 @@ export default function PromptsView(): React.ReactElement {
                 data-testid="prompt-save"
                 onClick={() => void saveDraft()}
               >
-                保存
+                {tr("保存")}
               </button>
             </>
           }
@@ -434,7 +435,7 @@ export default function PromptsView(): React.ReactElement {
             <aside className="rounded-2xl border border-slate-300 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/60">
               <div className="meta-line">Prompt Profile</div>
               <label className="mt-4 block text-sm font-semibold text-slate-800 dark:text-slate-100">
-                标题
+                {tr("标题")}
                 <input
                   className="input mt-2"
                   data-testid="prompt-title"
@@ -444,17 +445,17 @@ export default function PromptsView(): React.ReactElement {
               </label>
 
               <div className="mt-5 text-sm">
-                <span className="font-semibold text-slate-800 dark:text-slate-100">分类</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{tr("分类")}</span>
                 <div className="mt-2 flex min-h-9 flex-wrap gap-1.5">
                   {draft.tags.length === 0 ? (
-                    <span className="tag tag-muted">未分类</span>
+                    <span className="tag tag-muted">{tr("未分类")}</span>
                   ) : (
                     draft.tags.map((tag) => (
                       <button
                         key={tag}
                         type="button"
                         className="tag tag-removable"
-                        title={`移除 ${tag}`}
+                        title={tr("移除 {0}", tag)}
                         onClick={() => removeTag(tag)}
                       >
                         <span>{tag}</span>
@@ -467,7 +468,7 @@ export default function PromptsView(): React.ReactElement {
                   <input
                     className="input"
                     list="category-suggestions"
-                    placeholder="添加分类"
+                    placeholder={tr("添加分类")}
                     value={tagInput}
                     onChange={(event) => setTagInput(event.target.value)}
                     onKeyDown={(event) => {
@@ -483,16 +484,16 @@ export default function PromptsView(): React.ReactElement {
                     ))}
                   </datalist>
                   <button type="button" className="btn-secondary shrink-0" onClick={addTag}>
-                    添加
+                    {tr("添加")}
                   </button>
                 </div>
               </div>
 
               <div className="mt-5 text-sm">
-                <span className="font-semibold text-slate-800 dark:text-slate-100">占位符</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{tr("占位符")}</span>
                 {draftPlaceholders.length === 0 ? (
                   <p className="mt-2 text-xs leading-5 text-slate-500">
-                    在正文中使用 {'{{name}}'} 定义复制时填写的变量。
+                    {tr("在正文中使用")} {'{{name}}'} {tr("定义复制时填写的变量。")}
                   </p>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-1">
@@ -512,7 +513,7 @@ export default function PromptsView(): React.ReactElement {
             </aside>
 
             <label className="flex min-h-0 flex-col text-sm font-semibold text-slate-800 dark:text-slate-100">
-              <span>正文</span>
+              <span>{tr("正文")}</span>
               <textarea
                 className="textarea mt-2 min-h-[500px] flex-1 rounded-lg leading-7"
                 data-testid="prompt-body"
@@ -558,8 +559,8 @@ export default function PromptsView(): React.ReactElement {
 
       {deleteId && (
         <ConfirmDialog
-          message="确定永久删除此 Prompt 吗？此操作不可恢复。"
-          confirmLabel="删除"
+          message={tr("确定永久删除此 Prompt 吗？此操作不可恢复。")}
+          confirmLabel={tr("删除")}
           danger
           onCancel={() => setDeleteId(null)}
           onConfirm={() => void confirmDelete()}
@@ -605,18 +606,18 @@ function CategoryManager({
   }
 
   const remove = (name: string): void => {
-    const ok = confirm(`删除分类「${name}」？这会从所有 Prompt 中移除此分类，但不会删除 Prompt。`)
+    const ok = confirm(tr("删除分类「{0}」？这会从所有 Prompt 中移除此分类，但不会删除 Prompt。", name))
     if (ok) onDelete(name)
   }
 
   return (
     <Modal
       open
-      title="管理分类"
+      title={tr("管理分类")}
       onClose={onClose}
       footer={
         <button type="button" className="btn-primary" onClick={onClose}>
-          完成
+          {tr("完成")}
         </button>
       }
     >
@@ -624,7 +625,7 @@ function CategoryManager({
         <div className="flex gap-2">
           <input
             className="input"
-            placeholder="新分类名称"
+            placeholder={tr("新分类名称")}
             value={newName}
             onChange={(event) => setNewName(event.target.value)}
             onKeyDown={(event) => {
@@ -635,12 +636,12 @@ function CategoryManager({
             }}
           />
           <button type="button" className="btn-secondary shrink-0" onClick={create}>
-            新建
+            {tr("新建")}
           </button>
         </div>
         <div className="space-y-2">
           {categories.length === 0 ? (
-            <p className="text-sm text-slate-500">暂无分类</p>
+            <p className="text-sm text-slate-500">{tr("暂无分类")}</p>
           ) : (
             categories.map((category) => (
               <div
@@ -662,13 +663,13 @@ function CategoryManager({
                 ) : (
                   <div>
                     <div className="text-sm font-semibold">{category.name}</div>
-                    <div className="meta-line">{category.promptCount} 个 Prompt</div>
+                    <div className="meta-line">{category.promptCount} {tr("个 Prompt")}</div>
                   </div>
                 )}
                 <div className="flex gap-2">
                   {editingName === category.name ? (
                     <button type="button" className="btn-secondary" onClick={saveEdit}>
-                      保存
+                      {tr("保存")}
                     </button>
                   ) : (
                     <button
@@ -676,11 +677,11 @@ function CategoryManager({
                       className="btn-secondary"
                       onClick={() => startEdit(category.name)}
                     >
-                      重命名
+                      {tr("重命名")}
                     </button>
                   )}
                   <button type="button" className="btn-danger" onClick={() => remove(category.name)}>
-                    删除
+                    {tr("删除")}
                   </button>
                 </div>
               </div>

@@ -1,11 +1,12 @@
+import { tr, message, locale } from '../lib/i18n'
 import { useState } from 'react'
 import type { HealthIssue, HealthReport, HealthSeverity } from '@shared/types'
 import { showError } from '../lib/errors'
 
 const SEVERITY_LABEL: Record<HealthSeverity, string> = {
-  error: '错误',
-  warning: '警告',
-  info: '提示'
+  get error() { return tr("错误") },
+  get warning() { return tr("警告") },
+  get info() { return tr("提示") }
 }
 
 const SEVERITY_CLASS: Record<HealthSeverity, string> = {
@@ -40,7 +41,7 @@ export default function HealthSection(): React.ReactElement {
     try {
       setReport(await window.quill.health.check())
     } catch (error) {
-      showError(error, '健康检查失败')
+      showError(error, tr("健康检查失败"))
     } finally {
       setChecking(false)
     }
@@ -51,7 +52,7 @@ export default function HealthSection(): React.ReactElement {
     try {
       setReport(await window.quill.health.fix(issue.id))
     } catch (error) {
-      showError(error, '修复失败')
+      showError(error, tr("修复失败"))
     } finally {
       setFixing(null)
     }
@@ -61,9 +62,9 @@ export default function HealthSection(): React.ReactElement {
     <section className="card space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-slate-950 dark:text-white">健康检查</h3>
+          <h3 className="font-semibold text-slate-950 dark:text-white">{tr("健康检查")}</h3>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            检查 Framework 路径、Skill 文件、归档记录和 Prompt 数据库。检查本身不会修改任何内容。
+            {tr("检查 Framework 路径、Skill 文件、归档记录和 Prompt 数据库。检查本身不会修改任何内容。")}
           </p>
         </div>
         <button
@@ -72,7 +73,7 @@ export default function HealthSection(): React.ReactElement {
           disabled={checking}
           onClick={() => void check()}
         >
-          {checking ? '检查中…' : report ? '重新检查' : '运行检查'}
+          {checking ? tr("检查中…") : report ? tr("重新检查") : tr("运行检查")}
         </button>
       </div>
 
@@ -81,12 +82,12 @@ export default function HealthSection(): React.ReactElement {
           <div className="flex flex-wrap items-center gap-2">
             {report.summary.total === 0 ? (
               <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                未发现问题
+                {tr("未发现问题")}
               </span>
             ) : (
               <>
                 <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  共 {report.summary.total} 项
+                  {tr("共")} {report.summary.total} {tr("项")}
                 </span>
                 <SummaryChip severity="error" count={report.summary.errors} />
                 <SummaryChip severity="warning" count={report.summary.warnings} />
@@ -111,12 +112,12 @@ export default function HealthSection(): React.ReactElement {
                           {SEVERITY_LABEL[issue.severity]}
                         </span>
                         <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {issue.title}
+                          {message(issue.title)}
                         </span>
                       </div>
                       {issue.detail && (
                         <p className="mt-1 break-all font-mono text-xs text-slate-500 dark:text-slate-400">
-                          {issue.detail}
+                          {message(issue.detail)}
                         </p>
                       )}
                     </div>
@@ -127,7 +128,7 @@ export default function HealthSection(): React.ReactElement {
                         disabled={fixing !== null}
                         onClick={() => void fix(issue)}
                       >
-                        {fixing === issue.id ? '修复中…' : '修复'}
+                        {fixing === issue.id ? tr("修复中…") : tr("修复")}
                       </button>
                     )}
                   </div>
@@ -137,7 +138,7 @@ export default function HealthSection(): React.ReactElement {
           )}
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            检查时间：{new Date(report.checkedAt).toLocaleString('zh-CN')}
+            {tr("检查时间：")}{new Date(report.checkedAt).toLocaleString(locale())}
           </p>
         </>
       )}

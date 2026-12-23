@@ -76,6 +76,9 @@ fn set_startup(mode: &str, portable: bool) -> Result<()> {
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
     pub shortcut: String,
+    pub language: String,
+    pub close_action: String,
+    pub retention: usize,
     auto_backup: bool,
     auto_check: bool,
     #[serde(skip)]
@@ -90,6 +93,9 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             shortcut: "Ctrl+Shift+Space".into(),
+            language: "zh-CN".into(),
+            close_action: "tray".into(),
+            retention: 7,
             auto_backup: false,
             auto_check: false,
             backup_error: None,
@@ -98,6 +104,15 @@ impl Default for Preferences {
             check_error: None,
         }
     }
+}
+
+pub fn system_english() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    // Low ten bits contain the primary language ID. All Chinese locales use zh-CN.
+    (unsafe { GetUserDefaultUILanguage() } & 0x03ff) != 4
 }
 
 fn shortcut(value: &str) -> Result<Shortcut> {
@@ -117,6 +132,15 @@ impl Preferences {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        if !matches!(prefs.language.as_str(), "system" | "zh-CN" | "en") {
+            prefs.language = "zh-CN".into();
+        }
+        if !matches!(prefs.close_action.as_str(), "tray" | "exit" | "ask") {
+            prefs.close_action = "tray".into();
+        }
+        if !(1..=365).contains(&prefs.retention) {
+            prefs.retention = 7;
+        }
         if shortcut(&prefs.shortcut).is_err() {
             prefs.shortcut = Self::default().shortcut;
         }
@@ -124,6 +148,21 @@ impl Preferences {
             Version::parse(s).is_ok_and(|v| v > Version::parse(env!("CARGO_PKG_VERSION")).unwrap())
         });
         prefs
+    }
+    pub fn initial(root: &Path, fresh: bool) -> Result<Self> {
+        let mut prefs = Self::load(root);
+        if fresh && !root.join("desktop.json").exists() {
+            prefs.language = "system".into();
+            prefs.save(root)?;
+        }
+        Ok(prefs)
+    }
+    pub fn english(&self) -> bool {
+        match self.language.as_str() {
+            "en" => true,
+            "system" => system_english(),
+            _ => false,
+        }
     }
     fn save(&self, root: &Path) -> Result<()> {
         data::write(
@@ -134,6 +173,28 @@ impl Preferences {
     fn apply(&mut self, app: &AppHandle, root: &Path, key: &str, value: &Value) -> Result<()> {
         let mut next = self.clone();
         match key {
+            "language" => {
+                let lang = text(value)?;
+                ensure!(
+                    matches!(lang, "system" | "zh-CN" | "en"),
+                    "Invalid language"
+                );
+                next.language = lang.to_owned();
+            }
+            "closeAction" => {
+                let action = text(value)?;
+                ensure!(
+                    matches!(action, "tray" | "exit" | "ask"),
+                    "Invalid close action"
+                );
+                next.close_action = action.to_owned();
+            }
+            "retention" => {
+                next.retention = value
+                    .as_u64()
+                    .filter(|n| (1..=365).contains(n))
+                    .context("Invalid backup count")? as usize
+            }
             "startup" => return set_startup(text(value)?, app.state::<State>().portable),
             "autoBackup" => next.auto_backup = value.as_bool().context("备份选项无效")?,
             "autoCheck" => next.auto_check = value.as_bool().context("更新选项无效")?,
@@ -228,8 +289,9 @@ fn background(app: &AppHandle) {
     let prefs = state.desktop.lock().unwrap().clone();
     if prefs.auto_backup {
         let _lock = state.data_lock.write().unwrap();
-        if state.desktop.lock().unwrap().auto_backup {
-            let error = backup::daily_backup(&state.root, today)
+        let current = state.desktop.lock().unwrap().clone();
+        if current.auto_backup {
+            let error = backup::daily_backup(&state.root, today, current.retention)
                 .err()
                 .map(|e| e.to_string());
             state.desktop.lock().unwrap().backup_error = error;
@@ -259,6 +321,11 @@ pub fn handle(app: &AppHandle, state: &State, ch: &str, args: &Value) -> Result<
             let prefs = state.desktop.lock().unwrap().clone();
             return Ok(json!({
                 "portable":state.portable,
+                "installed":crate::maintenance::uninstaller(state).is_some(),
+                "language":prefs.language,
+                "locale":if prefs.english(){"en"}else{"zh-CN"},
+                "closeAction":prefs.close_action,
+                "retention":prefs.retention,
                 "startup":startup(state.portable).unwrap_or("unknown"),
                 "shortcut":prefs.shortcut,
                 "registered":app.global_shortcut().is_registered(prefs.shortcut.as_str()),
@@ -279,11 +346,17 @@ pub fn handle(app: &AppHandle, state: &State, ch: &str, args: &Value) -> Result<
                 .lock()
                 .unwrap()
                 .apply(app, &state.root, key, &args[1])?;
+            if key == "language" {
+                let en = state.desktop.lock().unwrap().english();
+                crate::refresh_tray(app, en)?;
+            }
             if matches!(key, "autoBackup" | "autoCheck") && args[1] == true {
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || background(&app));
             }
         }
+        "desktop:storage" => return crate::maintenance::storage(app, state),
+        "desktop:action" => return crate::maintenance::action(app, state, text(&args[0])?),
         "desktop:openBackups" => {
             let dir = backup::backup_dir(&state.root);
             fs::create_dir_all(&dir)?;

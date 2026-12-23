@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useState } from 'react'
 import type { AppConfig, GithubPreview } from '@shared/types'
 import { formatError } from '../lib/errors'
@@ -56,7 +57,7 @@ export default function GithubInstallDialog({
       setPreview(next)
       setSelected(new Set(next.skills.map((skill) => skill.dirName)))
     } catch (err) {
-      setError(formatError(err, '读取仓库失败'))
+      setError(formatError(err, tr("读取仓库失败")))
     } finally {
       setInspecting(false)
     }
@@ -105,7 +106,7 @@ export default function GithubInstallDialog({
       )
       if (result.conflicts.length > 0) {
         const names = result.conflicts.map((conflict) => `「${conflict.dirName}」`).join('、')
-        if (!confirm(`${names} 已存在于目标 Framework，是否覆盖？`)) return
+        if (!confirm(tr("{0} 已存在于目标 Framework，是否覆盖？", names))) return
         result = await window.quill.marketplace.installGithub(
           preview.sessionId,
           dirNames,
@@ -114,13 +115,13 @@ export default function GithubInstallDialog({
         )
       }
       if (result.installed.length === 0) {
-        setError('没有安装任何 Skill，请检查目标 Framework。')
+        setError(tr("没有安装任何 Skill，请检查目标 Framework。"))
         return
       }
       onInstalled()
       onClose()
     } catch (err) {
-      setError(formatError(err, '安装失败'))
+      setError(formatError(err, tr("安装失败")))
     } finally {
       setInstalling(false)
     }
@@ -132,13 +133,13 @@ export default function GithubInstallDialog({
   return (
     <Modal
       open
-      title="从 GitHub 安装 Skill"
+      title={tr("从 GitHub 安装 Skill")}
       onClose={close}
       panelClassName="max-w-3xl"
       footer={
         <>
           <button type="button" className="btn-secondary" disabled={installing} onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button
             type="button"
@@ -148,7 +149,7 @@ export default function GithubInstallDialog({
             }
             onClick={() => void install()}
           >
-            {installing ? '安装中…' : `安装选中（${selected.size}）`}
+            {installing ? tr("安装中…") : tr("安装选中（{0}）", selected.size)}
           </button>
         </>
       }
@@ -175,12 +176,12 @@ export default function GithubInstallDialog({
               disabled={inspecting || !url.trim()}
               onClick={() => void inspect()}
             >
-              {inspecting ? '读取中…' : '获取预览'}
+              {inspecting ? tr("读取中…") : tr("获取预览")}
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            支持仓库根目录或 <span className="font-mono">/tree/&lt;分支&gt;/&lt;目录&gt;</span>{' '}
-            链接。下载的文件只会复制到目标目录，App 不会执行其中的脚本。
+            {tr("支持仓库根目录或")} <span className="font-mono">{tr("/tree/&lt;分支&gt;/&lt;目录&gt;")}</span>{' '}
+            {tr("链接。下载的文件只会复制到目标目录，App 不会执行其中的脚本。")}
           </p>
         </div>
 
@@ -199,17 +200,17 @@ export default function GithubInstallDialog({
               <span className="tag font-mono">{preview.ref}</span>
               {preview.subdir && <span className="tag font-mono">{preview.subdir}</span>}
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                {preview.skills.length} 个 Skill · {formatBytes(preview.totalBytes)}
+                {preview.skills.length} {tr("个 Skill ·")} {formatBytes(preview.totalBytes)}
               </span>
               <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-                全选
+                {tr("全选")}
               </label>
             </div>
 
             {preview.truncated && (
               <p className="text-xs text-amber-600 dark:text-amber-400">
-                仓库内容较多，仅显示前 50 个 Skill，每个 Skill 最多列出 200 个文件。
+                {tr("仓库内容较多，仅显示前 50 个 Skill，每个 Skill 最多列出 200 个文件。")}
               </p>
             )}
 
@@ -237,31 +238,31 @@ export default function GithubInstallDialog({
                           {skill.scriptCount > 0 && (
                             <span
                               className="tag text-amber-700 dark:text-amber-300"
-                              title="包含可执行或脚本文件，安装前请展开检查"
+                              title={tr("包含可执行或脚本文件，安装前请展开检查")}
                             >
-                              {skill.scriptCount} 个脚本
+                              {skill.scriptCount} {tr("个脚本")}
                             </span>
                           )}
                           {skill.parseError && (
                             <span className="tag text-rose-600 dark:text-rose-400">
-                              frontmatter 解析失败
+                              {tr("frontmatter 解析失败")}
                             </span>
                           )}
                         </div>
                         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          {skill.description || '无描述'}
+                          {skill.description || tr("无描述")}
                         </p>
                         <p className="mt-1 break-all text-[11px] text-slate-400">
                           {skill.relativePath !== '.' && `${skill.relativePath} · `}
-                          {skill.fileCount} 个文件 · {formatBytes(skill.totalBytes)}
+                          {skill.fileCount} {tr("个文件 ·")} {formatBytes(skill.totalBytes)}
                         </p>
 
                         <details className="mt-2">
                           <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
-                            查看内容和文件
+                            {tr("查看内容和文件")}
                           </summary>
                           <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-[11.5px] leading-5 text-slate-700 dark:bg-slate-900/60 dark:text-slate-300">
-                            {skill.body || '（正文为空）'}
+                            {skill.body || tr("（正文为空）")}
                           </pre>
                           <ul className="mt-2 max-h-40 overflow-auto">
                             {skill.files.map((file) => (
@@ -286,7 +287,7 @@ export default function GithubInstallDialog({
                           </ul>
                           {skill.fileCount > skill.files.length && (
                             <p className="mt-1 text-[11px] text-slate-400">
-                              仅列出前 {skill.files.length} 个文件
+                              {tr("仅列出前")} {skill.files.length} {tr("个文件")}
                             </p>
                           )}
                         </details>
@@ -299,7 +300,7 @@ export default function GithubInstallDialog({
 
             <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
               <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                安装到
+                {tr("安装到")}
               </span>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                 {config.frameworks.map((framework) => (
@@ -318,7 +319,7 @@ export default function GithubInstallDialog({
               </div>
               {frameworkIds.size === 0 && (
                 <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                  请至少选择一个目标 Framework。
+                  {tr("请至少选择一个目标 Framework。")}
                 </p>
               )}
             </div>

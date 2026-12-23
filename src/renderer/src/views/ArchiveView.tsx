@@ -1,3 +1,4 @@
+import { tr, locale } from '../lib/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import type { AppConfig, ArchiveRecord } from '@shared/types'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -18,7 +19,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
     try {
       setRecords(await window.quill.archive.list())
     } catch (error) {
-      showError(error, '读取归档失败')
+      showError(error, tr("读取归档失败"))
     }
   }, [])
 
@@ -42,14 +43,14 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
       )
       if (result.conflicts.length > 0) {
         const names = result.conflicts.map((conflict) => `「${conflict.dirName}」`).join('、')
-        if (confirm(`${names} 已存在，是否覆盖？`)) await doRestore(true)
+        if (confirm(tr("{0} 已存在，是否覆盖？", names))) await doRestore(true)
         return
       }
       setRestoreTarget(null)
       setSelectedFrameworks([])
       await load()
     } catch (error) {
-      showError(error, '恢复 Skill 失败')
+      showError(error, tr("恢复 Skill 失败"))
     }
   }
 
@@ -60,7 +61,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
       setDeleteTarget(null)
       await load()
     } catch (error) {
-      showError(error, '彻底删除失败')
+      showError(error, tr("彻底删除失败"))
     }
   }
 
@@ -69,8 +70,8 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
       <div className="content-scroll">
         {records.length === 0 ? (
           <div className="empty-state">
-            <p className="empty-state-title">归档为空</p>
-            <p className="text-[13px]">从 Skills 列表移除的 Skill 会出现在这里</p>
+            <p className="empty-state-title">{tr("归档为空")}</p>
+            <p className="text-[13px]">{tr("从 Skills 列表移除的 Skill 会出现在这里")}</p>
           </div>
         ) : (
           <div className="list-card">
@@ -82,11 +83,11 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
                 <div className="min-w-0 flex-1">
                   <div className="row-title">{r.meta.name || r.dirName}</div>
                   <div className="row-desc">
-                    {r.dirName} · 来源 {r.removedFrom}
+                    {r.dirName} {tr("· 来源")} {r.removedFrom}
                   </div>
                   <div className="mt-1 truncate text-xs text-slate-500">
-                    原路径 {r.originalPath || '—'} · 移除于{' '}
-                    {new Date(r.removedAt).toLocaleString('zh-CN')}
+                    {tr("原路径")} {r.originalPath || '—'} {tr("· 移除于")}{' '}
+                    {new Date(r.removedAt).toLocaleString(locale())}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -98,14 +99,14 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
                       setSelectedFrameworks([])
                     }}
                   >
-                    恢复
+                    {tr("恢复")}
                   </button>
                   <button
                     type="button"
                     className="btn-danger"
                     onClick={() => setDeleteTarget(r)}
                   >
-                    彻底删除
+                    {tr("彻底删除")}
                   </button>
                 </div>
               </div>
@@ -117,7 +118,7 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
       {restoreTarget && (
         <Modal
           open
-          title={`恢复 — ${restoreTarget.meta.name || restoreTarget.dirName}`}
+          title={tr("恢复 — {0}", restoreTarget.meta.name || restoreTarget.dirName)}
           onClose={() => setRestoreTarget(null)}
           footer={
             <button
@@ -126,11 +127,11 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
               disabled={selectedFrameworks.length === 0}
               onClick={() => void doRestore()}
             >
-              恢复到所选 Framework
+              {tr("恢复到所选 Framework")}
             </button>
           }
         >
-          <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">选择要恢复到的 Framework：</p>
+          <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">{tr("选择要恢复到的 Framework：")}</p>
           <div className="space-y-2">
             {config.frameworks.map((fw) => (
               <label key={fw.id} className="flex items-center gap-2 text-sm">
@@ -148,8 +149,8 @@ export default function ArchiveView({ config }: Props): React.ReactElement {
 
       {deleteTarget && (
         <ConfirmDialog
-          message={`确定彻底删除「${deleteTarget.meta.name || deleteTarget.dirName}」吗？此操作不可恢复。`}
-          confirmLabel="彻底删除"
+          message={tr("确定彻底删除「{0}」吗？此操作不可恢复。", deleteTarget.meta.name || deleteTarget.dirName)}
+          confirmLabel={tr("彻底删除")}
           danger
           onCancel={() => setDeleteTarget(null)}
           onConfirm={() => void doDelete()}

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import type { SkillDiff, SkillFileDiff, SkillFileStatus } from '@shared/types'
 import { diffLines, type TextDiffLine } from '@shared/text-diff'
@@ -6,10 +7,10 @@ import Modal from './Modal'
 import LineDiff from './LineDiff'
 
 const STATUS_LABEL: Record<SkillFileStatus, string> = {
-  same: '一致',
-  modified: '已修改',
-  onlyA: '仅当前',
-  onlyB: '仅目标'
+  get same() { return tr("一致") },
+  get modified() { return tr("已修改") },
+  get onlyA() { return tr("仅当前") },
+  get onlyB() { return tr("仅目标") }
 }
 
 const STATUS_CLASS: Record<SkillFileStatus, string> = {
@@ -34,19 +35,19 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
   return (
     <Modal
       open
-      title={`差异 — ${diff.dirName}`}
+      title={tr("差异 — {0}", diff.dirName)}
       onClose={onClose}
       panelClassName="max-w-6xl"
       footer={
         <button type="button" className="btn-primary" onClick={onClose}>
-          关闭
+          {tr("关闭")}
         </button>
       }
     >
       <div className="grid h-[60vh] min-h-[320px] gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="space-y-1 overflow-y-auto">
-          <div className="meta-line px-2">当前：{diff.a.frameworkName}</div>
-          <div className="meta-line px-2 pb-2">目标：{diff.b.frameworkName}</div>
+          <div className="meta-line px-2">{tr("当前：")}{diff.a.frameworkName}</div>
+          <div className="meta-line px-2 pb-2">{tr("目标：")}{diff.b.frameworkName}</div>
           {changes.length > 0 && changes.length < diff.files.length && (
             <label className="flex items-center gap-2 px-2 pb-2 text-xs">
               <input
@@ -57,7 +58,7 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
                   setShowAll(!showAll)
                 }}
               />
-              只看差异（{changes.length} / {diff.files.length}）
+              {tr('只看差异（{0} / {1}）', changes.length, diff.files.length)}
             </label>
           )}
           {files.map((file) => (
@@ -70,7 +71,7 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
             >
               <span className="truncate font-mono text-xs">{file.path}</span>
               <span className={`shrink-0 text-xs font-semibold ${STATUS_CLASS[file.status]}`}>
-                {file.lineEndingsOnly ? '仅换行' : STATUS_LABEL[file.status]}
+                {file.lineEndingsOnly ? tr("仅换行") : STATUS_LABEL[file.status]}
               </span>
             </button>
           ))}
@@ -87,11 +88,11 @@ export default function SkillDiffView({ diff, upstream, onClose }: Props): React
                   {selected.aSize} B → {selected.bSize} B
                 </span>
               </div>
-              {selected.lineEndingsOnly && <p className="library-hint">仅换行格式不同。统一 CRLF 与 LF 后，文本完全一致。</p>}
+              {selected.lineEndingsOnly && <p className="library-hint">{tr("仅换行格式不同。统一 CRLF 与 LF 后，文本完全一致。")}</p>}
               <FilePreview diff={diff} file={selected} upstream={upstream} />
             </>
           ) : (
-            <p className="p-3 text-sm text-slate-500">没有可比较的文件</p>
+            <p className="p-3 text-sm text-slate-500">{tr("没有可比较的文件")}</p>
           )}
         </div>
       </div>
@@ -118,15 +119,15 @@ function FilePreview({ diff, file, upstream }: Pick<Props, 'diff' | 'upstream'> 
         if (!cancelled) setLines(diffLines(before, after))
       })
       .catch((reason) => {
-        if (!cancelled) setError(formatError(reason, '读取文件失败'))
+        if (!cancelled) setError(formatError(reason, tr("读取文件失败")))
       })
     return () => {
       cancelled = true
     }
   }, [diff, file, upstream])
 
-  if (lines) return <LineDiff lines={lines} emptyLabel="空文件" />
-  let message = error || '正在读取文件…'
-  if (!file.previewable) message = '二进制或超过 2 MiB 的文件，仅显示比较结果。'
+  if (lines) return <LineDiff lines={lines} emptyLabel={tr("空文件")} />
+  let message = error || tr("正在读取文件…")
+  if (!file.previewable) message = tr("二进制或超过 2 MiB 的文件，仅显示比较结果。")
   return <p className="p-3 text-sm text-slate-500">{message}</p>
 }

@@ -1,3 +1,4 @@
+import { tr, message, setLocale, canLeaveSettings } from './renderer/src/lib/i18n'
 import { invoke as call } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
@@ -5,10 +6,25 @@ import type { QuillApi } from '@shared/types'
 import type { IpcContract } from '@shared/ipc'
 import { parseGithubUrl } from '@shared/github-url'
 
-function invoke<C extends keyof IpcContract>(
+async function invoke<C extends keyof IpcContract>(
   channel: C, ...args: IpcContract[C]['args']
 ): Promise<IpcContract[C]['result']> {
-  return call('request', { channel, args })
+  const value = await call<IpcContract[C]['result']>('request', { channel, args })
+  if (value && (channel.startsWith('skills:') || channel === 'config:get' || channel === 'config:update')) {
+    const translate = (item: unknown) => {
+      if (!item || typeof item !== 'object') return
+      const row = item as Record<string, unknown>
+      if (typeof row.parseError === 'string') row.parseError = message(row.parseError)
+      if (typeof row.frameworkName === 'string' && row.frameworkName.endsWith(' · 共享')) row.frameworkName = message(row.frameworkName)
+      if (Array.isArray(row.platformIds) && typeof row.name === 'string' && row.name.endsWith(' · 共享')) row.name = message(row.name)
+    }
+    if (Array.isArray(value)) value.forEach(translate)
+    else {
+      translate(value)
+      if (typeof value === 'object' && 'activeRoots' in value && Array.isArray(value.activeRoots)) value.activeRoots.forEach(translate)
+    }
+  }
+  return value
 }
 
 // Tauri broadcasts invalidations without values. Read current state on receipt.
@@ -59,6 +75,8 @@ const api: QuillApi = {
   },
   desktop: {
     status: () => invoke('desktop:status'),
+    action: action => invoke('desktop:action', action),
+    storage: () => invoke('desktop:storage'),
     set: (key, value) => invoke('desktop:set', key, value),
     onChanged: (callback) => subscribe('desktop:changed', callback),
     openBackups: () => invoke('desktop:openBackups'),
@@ -174,10 +192,20 @@ const api: QuillApi = {
   }
 }
 
+const initial = await api.desktop.status()
+setLocale(initial.locale)
 if (currentWindow.label === 'main') {
-  void currentWindow.onCloseRequested((event) => {
-    if (document.querySelector('[role="dialog"] textarea') && !confirm('编辑窗口仍然打开，未保存的修改将丢失。确定关闭吗？')) {
+  function mayClose() {
+    return canLeaveSettings() && (!document.querySelector('[role="dialog"] textarea') ||
+      confirm(tr("编辑窗口仍然打开，未保存的修改将丢失。确定关闭吗？")))
+  }
+  void listen('desktop:quit-requested', () => { if (mayClose()) void api.desktop.action('quit') })
+  void currentWindow.onCloseRequested(async event => {
+    if (!mayClose()) { event.preventDefault(); return }
+    const action = (await api.desktop.status()).closeAction
+    if (action === 'exit' || (action === 'ask' && confirm(tr("退出 Quill？选择取消将关闭主窗口，保留托盘和快捷键。")))) {
       event.preventDefault()
+      await api.desktop.action('quit')
     }
   })
 }

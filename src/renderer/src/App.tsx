@@ -1,3 +1,4 @@
+import { tr, locale, setLocale, canLeaveSettings } from './lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import type { AppConfig, DesktopStatus, LibraryStart } from '@shared/types'
 import TopNav, { type ViewId } from './components/TopNav'
@@ -22,7 +23,7 @@ export default function App(): React.ReactElement {
     let revision = 0
     const refresh = (): void => {
       const id = ++revision
-      void api.status().then((s) => { if (id === revision) setDesktop(s) })
+      void api.status().then((s) => { if (id === revision) { setLocale(s.locale); setDesktop(s) } })
     }
     const stop = api.onChanged(refresh)
     refresh()
@@ -32,8 +33,10 @@ export default function App(): React.ReactElement {
   useTheme()
 
   useEffect(() => {
-    window.quill.config.get().then(setConfig)
-  }, [])
+    let active = true
+    void window.quill.config.get().then(c => { if (active) setConfig(c) })
+    return () => { active = false }
+  }, [desktop?.locale ?? locale()])
 
   const reloadConfig = async (): Promise<void> => {
     const next = await window.quill.config.get()
@@ -47,14 +50,14 @@ export default function App(): React.ReactElement {
   if (!config || !active) {
     return (
       <div className="flex h-screen items-center justify-center text-sm text-slate-500">
-        加载中…
+        {tr("加载中…")}
       </div>
     )
   }
 
   return (
     <div className="app-shell">
-      <TopNav desktop={desktop} current={view} onChange={next => { setStart('local'); setView(next) }} frameworks={config.frameworks.filter(f => !config.disabledPlatforms?.includes(f.id))}
+      <TopNav desktop={desktop} current={view} onChange={next => { if (next !== view && !canLeaveSettings()) return; setStart('local'); setView(next) }} frameworks={config.frameworks.filter(f => !config.disabledPlatforms?.includes(f.id))}
         platform={platform} onPlatform={setPlatform} counts={counts} />
       <main className="app-main">
         {view === 'skills' && <SkillsView openSettings={() => setView('settings')} openLibrary={openLibrary} config={active} platform={platform} onCounts={setCounts} />}

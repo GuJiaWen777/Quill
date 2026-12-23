@@ -1,8 +1,9 @@
+import { tr } from './i18n'
 import type { PromptItem } from '@shared/types'
 
 export type PromptChoice = Pick<PromptItem, 'id' | 'title' | 'body' | 'tags' | 'favorite' | 'lastUsed'>
 
-export const examples: (PromptChoice & { updatedAt?: never })[] = [
+const samples: (PromptChoice & { updatedAt?: never })[] = [
   {
     id: 'summary',
     title: '提炼文章要点',
@@ -41,6 +42,10 @@ export const examples: (PromptChoice & { updatedAt?: never })[] = [
   }
 ]
 
+export function builtInExamples() {
+  return samples.map(s=>({...s, title:tr(s.title), body:tr(s.body.trimEnd())+s.body.slice(s.body.trimEnd().length),tags:s.tags.map(tag=>tr(tag))}))
+}
+
 export function searchChoices<T extends PromptChoice>(items: T[], query: string): T[] {
   const term = query.trim().toLowerCase()
   if (!term) return items
@@ -51,5 +56,5 @@ export function searchChoices<T extends PromptChoice>(items: T[], query: string)
 }
 
 export function promptPreview(body: string): string {
-  return body.slice(0, 400).replace(/\s+/g, ' ').trim() || '空白 Prompt'
+  return body.slice(0, 400).replace(/\s+/g, ' ').trim() || tr('空白 Prompt')
 }

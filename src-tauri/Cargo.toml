@@ -1,12 +1,14 @@
 [package]
 name = "quill"
-version = "1.9.0"
+version = "1.10.0"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 winreg = "0.56"
 semver = "1"
 tokio = { version = "1", features = ["time"] }

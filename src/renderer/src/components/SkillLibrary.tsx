@@ -1,3 +1,4 @@
+import { tr, locale } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import type { SkillItem } from '@shared/types'
 import PlatformReview from './PlatformReview'
@@ -25,7 +26,7 @@ function groupSkills(skills: SkillItem[]): SkillItem[][] {
     if (group) group.push(skill)
     else groups.set(skill.dirName, [skill])
   }
-  return [...groups.values()].sort(([a], [b]) => a.dirName.localeCompare(b.dirName, 'zh-CN'))
+  return [...groups.values()].sort(([a], [b]) => a.dirName.localeCompare(b.dirName, locale()))
 }
 
 export default function SkillLibrary({ skills, roots, search, differences, strict, reset, edit, compare }: Props): React.ReactElement {
@@ -79,7 +80,7 @@ export default function SkillLibrary({ skills, roots, search, differences, stric
   const reviewFilter = confirmedCount > 0 && (
     <label className="flex items-center gap-2 py-2 text-sm">
       <input type="checkbox" checked={includeConfirmed} onChange={e => setIncludeConfirmed(e.target.checked)} />
-      包含已确认平台适配（{confirmedCount}）
+      {tr('包含已确认平台适配（{0}）', confirmedCount)}
     </label>
   )
   const visible = differences ? matches.filter(([s]) => {
@@ -91,10 +92,10 @@ export default function SkillLibrary({ skills, roots, search, differences, stric
     const checking = differences && states.size < groups.length
     return (
       <div className="empty-state">
-        <p className="empty-state-title">{checking ? '正在比较副本…' : confirmedCount ? '没有待核对的差异' : differences ? '未找到有差异的副本' : q ? '没有匹配的 Skill' : '暂无 Skill'}</p>
+        <p className="empty-state-title">{checking ? tr("正在比较副本…") : confirmedCount ? tr("没有待核对的差异") : differences ? tr("未找到有差异的副本") : q ? tr("没有匹配的 Skill") : tr("暂无 Skill")}</p>
         {reviewFilter}
-        {differences && [...states.values()].some(v => v.status === '未能比较') && <span>部分副本未能比较，请取消筛选查看。</span>}
-        {q || differences ? <button className="btn-secondary" onClick={reset}>清除筛选</button> : <span>从 GitHub、ZIP 或本地文件夹安装 Skill</span>}
+        {differences && [...states.values()].some(v => v.status === '未能比较') && <span>{tr("部分副本未能比较，请取消筛选查看。")}</span>}
+        {q || differences ? <button className="btn-secondary" onClick={reset}>{tr("清除筛选")}</button> : <span>{tr("从 GitHub、ZIP 或本地文件夹安装 Skill")}</span>}
       </div>
     )
   }
@@ -103,7 +104,7 @@ export default function SkillLibrary({ skills, roots, search, differences, stric
       {reviewFilter}
       <div className="list-card skill-list">
         <div className="skill-columns">
-          <span>名称 · {visible.length}</span><span>安装位置</span><span>副本状态</span>
+          <span>{tr("名称 ·")} {visible.length}</span><span>{tr("安装位置")}</span><span>{tr("副本状态")}</span>
         </div>
         {visible.map((group) => {
           const first = group.find((s) => roots.includes(s.frameworkId)) ?? group[0]
@@ -121,11 +122,11 @@ export default function SkillLibrary({ skills, roots, search, differences, stric
                   <span className="min-w-0">
                     <span className="row-title" title={dirName}>{first.meta.name || dirName}</span>
                     {first.meta.description && <span className="row-desc">{first.meta.description}</span>}
-                    {issue && <span className="skill-warning block truncate" title={issue.parseError}>SKILL.md 解析失败 · {issue.parseError}</span>}
+                    {issue && <span className="skill-warning block truncate" title={issue.parseError}>{tr("SKILL.md 解析失败 ·")} {issue.parseError}</span>}
                   </span>
                 </span>
                 <span className="row-meta truncate" title={locations}>{locations}</span>
-                <span className="skill-state" data-status={status} title={status === '仅换行' ? '只有文本的 CRLF / LF 不同' : status === '疑似平台适配' ? '平台配置文件清单不同，展开后可比较并确认适配' : status}>{status}<ChevronRightIcon /></span>
+                <span className="skill-state" data-status={status} title={status === '仅换行' ? tr("只有文本的 CRLF / LF 不同") : status === '疑似平台适配' ? tr("平台配置文件清单不同，展开后可比较并确认适配") : tr(status)}>{tr(status)}<ChevronRightIcon /></span>
               </button>
               {open && <div className="skill-locations">
                 {reviewId && !issue && <PlatformReview dirName={dirName} reviewId={reviewId}
@@ -133,19 +134,19 @@ export default function SkillLibrary({ skills, roots, search, differences, stric
                 {group.map((item) => (
                   <div key={item.frameworkId} className="skill-location">
                     <div className="min-w-0 flex-1">
-                      <strong>{item.frameworkName}{item.linked && ' · 链接（只读）'}</strong>
+                      <strong>{item.frameworkName}{item.linked && " " + tr("· 链接（只读）")}</strong>
                       <div className="row-desc" title={item.path}>{item.path}</div>
                       {item.parseError && <div className="skill-warning text-xs">{item.parseError}</div>}
-                      {item.linked && <div className="row-desc" title={item.realPath}>指向 {item.realPath?.replace(/^\\\\\?\\/, '')}</div>}
+                      {item.linked && <div className="row-desc" title={item.realPath}>{tr("指向")} {item.realPath?.replace(/^\\\\\?\\/, '')}</div>}
                     </div>
                     {item !== first && (item.realPath ?? item.path) !== (first.realPath ?? first.path) && (
-                      <button className="btn-ghost" onClick={() => compare(first, item)}>与 {first.frameworkName} 比较</button>
+                      <button className="btn-ghost" onClick={() => compare(first, item)}>{tr('与 {0} 比较', first.frameworkName)}</button>
                     )}
-                    <button className="icon-btn" title="打开所在目录"
+                    <button className="icon-btn" title={tr("打开所在目录")}
                       onClick={() => void window.quill.skills.openFolder(item.frameworkId, dirName).catch((err) => showError(err))}>
                       <PromptIcon name="folder" />
                     </button>
-                    <button className="btn-secondary" onClick={() => edit(item)}>{item.linked ? '查看' : '编辑'}</button>
+                    <button className="btn-secondary" onClick={() => edit(item)}>{item.linked ? tr("查看") : tr("编辑")}</button>
                   </div>
                 ))}
               </div>}

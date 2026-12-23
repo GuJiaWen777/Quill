@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useRef, useState } from 'react'
 import type { DesktopApi, ImportRow } from '@shared/types'
 import Modal from './Modal'
@@ -21,7 +22,7 @@ export default function PromptImport({ api, onImported }: {
     setMessage('')
     try {
       if (files.length > 1000 || files.reduce((n, file) => n + file.size, 0) > 10 * 1024 * 1024) {
-        throw new Error('请选择不超过 1000 个文件，合计不超过 10 MiB。')
+        throw new Error(tr("请选择不超过 1000 个文件，合计不超过 10 MiB。"))
       }
       const items = []
       for (const file of files) items.push({name: file.name, content: await file.text()})
@@ -36,7 +37,7 @@ export default function PromptImport({ api, onImported }: {
     setBusy(true)
     try {
       const result = await api.importRows(rows)
-      setMessage('已导入 ' + result.added + ' 条，跳过重复 ' + result.skipped + ' 条。')
+      setMessage(tr("已导入") + " " + result.added + " " + tr("条，跳过重复") + " " + result.skipped + " " + tr("条。"))
       setDone(true)
       onImported()
     } catch (err) {
@@ -52,13 +53,13 @@ export default function PromptImport({ api, onImported }: {
         setRows([])
         setMessage('')
         setDone(false)
-      }}>导入</button>
-      {open && <Modal open title="批量导入 Prompt" onClose={() => { if (!busy) setOpen(false) }}
-        footer={done ? <button className="btn-primary" onClick={() => setOpen(false)}>完成</button> : (
+      }}>{tr("导入")}</button>
+      {open && <Modal open title={tr("批量导入 Prompt")} onClose={() => { if (!busy) setOpen(false) }}
+        footer={done ? <button className="btn-primary" onClick={() => setOpen(false)}>{tr("完成")}</button> : (
           <>
-            <button className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>选择文件</button>
+            <button className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>{tr("选择文件")}</button>
             <button className="btn-primary" disabled={busy || !rows.length} onClick={() => void confirm()}>
-              {busy ? '正在处理…' : rows.length ? '导入 ' + rows.length + ' 条' : '确认导入'}
+              {busy ? tr("正在处理…") : rows.length ? tr("导入") + " " + rows.length + " " + tr("条") : tr("确认导入")}
             </button>
           </>
         )}>
@@ -67,9 +68,9 @@ export default function PromptImport({ api, onImported }: {
             void preview(Array.from(e.target.files ?? []))
             e.target.value = ''
           }} />
-          <p>可多选 Markdown 或 JSON 文件，每批最多 1000 条、10 MiB。</p>
-          <p className="mt-2 text-[var(--text-2)]">每个 Markdown 文件导入一条。JSON 对象或数组需包含 title 和 body，可选 tags 数组。</p>
-          <p className="my-3">标题和正文都相同的条目会跳过，已有内容不会被覆盖。</p>
+          <p>{tr("可多选 Markdown 或 JSON 文件，每批最多 1000 条、10 MiB。")}</p>
+          <p className="mt-2 text-[var(--text-2)]">{tr("每个 Markdown 文件导入一条。JSON 对象或数组需包含 title 和 body，可选 tags 数组。")}</p>
+          <p className="my-3">{tr("标题和正文都相同的条目会跳过，已有内容不会被覆盖。")}</p>
           {!!rows.length && <div className="list-card">{rows.map((row, i) => (
             <div className="row-item" key={i}>
               <div className="min-w-0"><strong className="row-title">{row.title}</strong>

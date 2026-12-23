@@ -302,8 +302,13 @@ fn snapshots(root: &Path) -> Result<Vec<(NaiveDate, PathBuf)>> {
     Ok(dates)
 }
 
-pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
+pub fn daily_backup(root: &Path, today: NaiveDate, retention: usize) -> Result<()> {
+    ensure!((1..=365).contains(&retention), "Invalid backup count");
     let dir = backup_dir(root);
+    ensure!(
+        !crate::skills::linked(&dir),
+        "Backup folder cannot be a link"
+    );
     let path = dir.join(format!("{AUTO_PREFIX}{today}.zip"));
     if path.is_file() || dir.join(format!("{LEGACY_PREFIX}{today}.zip")).is_file() {
         return Ok(());
@@ -323,7 +328,7 @@ pub fn daily_backup(root: &Path, today: NaiveDate) -> Result<()> {
     inspect(&staged)?;
     fs::rename(staged, path)?;
     // Only rotate files in the managed directory after a successful snapshot.
-    for (_, file) in snapshots(root)?.into_iter().rev().skip(7) {
+    for (_, file) in snapshots(root)?.into_iter().rev().skip(retention) {
         fs::remove_file(file)?;
     }
     Ok(())

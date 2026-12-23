@@ -7,6 +7,7 @@ mod health;
 mod imports;
 mod library;
 mod library_git;
+mod maintenance;
 mod marketplace;
 mod platforms;
 mod prompts;
@@ -98,7 +99,11 @@ fn quick(app: &AppHandle) -> tauri::Result<()> {
         return w.destroy();
     }
     WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("index.html?quick=1".into()))
-        .title("Quill · 快速复制 Prompt")
+        .title(if app.state::<State>().desktop.lock().unwrap().english() {
+            "Quill · Quick copy"
+        } else {
+            "Quill · 快速复制 Prompt"
+        })
         .inner_size(680., 460.)
         .resizable(false)
         .decorations(false)
@@ -109,6 +114,45 @@ fn quick(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .focused(true)
         .build()?;
+    Ok(())
+}
+
+fn tray_menu(app: &AppHandle, en: bool) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    MenuBuilder::new(app)
+        .text("open", if en { "Open Quill" } else { "打开 Quill" })
+        .text(
+            "quick",
+            if en {
+                "Quick copy"
+            } else {
+                "快速复制 Prompt"
+            },
+        )
+        .separator()
+        .text("quit", if en { "Quit" } else { "退出" })
+        .build()
+}
+
+fn tray_hint(en: bool) -> &'static str {
+    if en {
+        "Quill · Click to copy, right-click for menu"
+    } else {
+        "Quill · 左键快速复制，右键打开菜单"
+    }
+}
+
+fn refresh_tray(app: &AppHandle, en: bool) -> tauri::Result<()> {
+    if let Some(tray) = app.tray_by_id("quill") {
+        tray.set_menu(Some(tray_menu(app, en)?))?;
+        tray.set_tooltip(Some(tray_hint(en)))?;
+    }
+    if let Some(w) = app.get_webview_window("quick") {
+        w.set_title(if en {
+            "Quill · Quick copy"
+        } else {
+            "Quill · 快速复制 Prompt"
+        })?;
+    }
     Ok(())
 }
 
@@ -291,12 +335,24 @@ fn main() {
         if let Err(e) =
             std::fs::create_dir_all(&root).and_then(|_| tempfile::tempfile_in(&root).map(drop))
         {
+            let english = desktop::system_english();
             rfd::MessageDialog::new()
-                .set_title("Quill 便携版")
-                .set_description(format!(
-                    "无法写入 {}。请完整解压到可写目录后再启动。\n{e}",
-                    root.display()
-                ))
+                .set_title(if english {
+                    "Quill Portable"
+                } else {
+                    "Quill 便携版"
+                })
+                .set_description(if english {
+                    format!(
+                        "Cannot write to {}. Extract to a writable folder first.\n{e}",
+                        root.display()
+                    )
+                } else {
+                    format!(
+                        "无法写入 {}。请完整解压到可写目录后再启动。\n{e}",
+                        root.display()
+                    )
+                })
                 .set_level(rfd::MessageLevel::Error)
                 .show();
             return;
@@ -342,12 +398,14 @@ fn main() {
                 None => data::installed_root(&app.path().data_dir()?)?,
             };
             data::migrate_db(&root)?;
+            let fresh = !root.join("config.json").exists();
             let mut cfg = Config::load(&root)?;
             if portable {
                 cfg.prepare_portable(&root)?;
             }
             data::db(&root)?;
-            let desktop = desktop::Preferences::load(&root);
+            let desktop = desktop::Preferences::initial(&root, fresh)?;
+            let en = desktop.english();
             let _ = app.global_shortcut().register(desktop.shortcut.as_str());
             app.manage(State {
                 desktop: Mutex::new(desktop),
@@ -360,15 +418,10 @@ fn main() {
                 library: Mutex::new(()),
             });
             watch(app.handle(), &cfg)?;
-            let menu = MenuBuilder::new(app)
-                .text("open", "打开 Quill")
-                .text("quick", "快速复制 Prompt")
-                .separator()
-                .text("quit", "退出")
-                .build()?;
-            TrayIconBuilder::new()
+            let menu = tray_menu(app.handle(), en)?;
+            TrayIconBuilder::with_id("quill")
                 .icon(app.default_window_icon().context("缺少应用图标")?.clone())
-                .tooltip("Quill · 左键快速复制，右键打开菜单")
+                .tooltip(tray_hint(en))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -378,7 +431,13 @@ fn main() {
                     "quick" => {
                         schedule_window(app, quick);
                     }
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.emit("desktop:quit-requested", ());
+                        } else {
+                            app.exit(0)
+                        }
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {

@@ -1,5 +1,6 @@
+import { tr } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { examples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
+import { builtInExamples, promptPreview, searchChoices, type PromptChoice } from '../lib/prompt-choices'
 import { extractPlaceholders, renderPrompt } from '@shared/prompt-placeholders'
 import { PromptIcon, SearchIcon } from '../components/icons'
 import { useTheme } from '../lib/useTheme'
@@ -43,7 +44,7 @@ export default function QuickSearch(): React.ReactElement {
 
   const showingExamples = prompts?.length === 0
   const filtered = useMemo(
-    () => searchChoices(showingExamples ? examples : prompts ?? [], query),
+    () => searchChoices(showingExamples ? builtInExamples() : prompts ?? [], query),
     [prompts, showingExamples, query]
   )
 
@@ -123,11 +124,11 @@ export default function QuickSearch(): React.ReactElement {
           <>
             <div className="quick-search">
               <span className="quick-fill-title">{fill.prompt.title}</span>
-              {copyState === 'copied' && <span className="quick-copied">已复制</span>}
-              {copyState === 'failed' && <span className="quick-failed">复制失败</span>}
+              {copyState === 'copied' && <span className="quick-copied">{tr("已复制")}</span>}
+              {copyState === 'failed' && <span className="quick-failed">{tr("复制失败")}</span>}
             </div>
             <div className="quick-fill-body">
-              <p className="quick-fill-hint">填写占位符后按 Enter 复制，留空会移除该变量。</p>
+              <p className="quick-fill-hint">{tr("填写占位符后按 Enter 复制，留空会移除该变量。")}</p>
               {fill.placeholders.map((name, index) => (
                 <label key={name} className="quick-fill-field">
                   {name}
@@ -151,14 +152,14 @@ export default function QuickSearch(): React.ReactElement {
             </div>
             <div className="quick-footer quick-footer-actions">
               <button type="button" className="btn-ghost" onClick={() => setFill(null)}>
-                返回
+                {tr("返回")}
               </button>
               <button
                 type="button"
                 className="btn-primary"
                 onClick={() => void copyText(fill.prompt, renderPrompt(fill.prompt.body, values))}
               >
-                复制
+                {tr("复制")}
               </button>
             </div>
           </>
@@ -171,7 +172,7 @@ export default function QuickSearch(): React.ReactElement {
                 autoFocus
                 value={query}
                 spellCheck={false}
-                placeholder="搜索 Prompt 标题、正文或分类…"
+                placeholder={tr("搜索 Prompt 标题、正文或分类…")}
                 onChange={(event) => {
                   setSelected(0)
                   setQuery(event.target.value)
@@ -179,14 +180,14 @@ export default function QuickSearch(): React.ReactElement {
                 }}
                 onKeyDown={onSearchKeyDown}
               />
-              {copyState === 'copied' && <span className="quick-copied">已复制</span>}
-              {copyState === 'failed' && <span className="quick-failed">复制失败</span>}
+              {copyState === 'copied' && <span className="quick-copied">{tr("已复制")}</span>}
+              {copyState === 'failed' && <span className="quick-failed">{tr("复制失败")}</span>}
             </div>
 
             <div ref={listRef} className="quick-results">
               {filtered.length === 0 ? (
                 <div className="quick-empty">
-                  {loadFailed ? '读取失败，请重新打开快速复制' : prompts ? '没有匹配的 Prompt' : '正在读取 Prompt…'}
+                  {loadFailed ? tr("读取失败，请重新打开快速复制") : prompts ? tr("没有匹配的 Prompt") : tr("正在读取 Prompt…")}
                 </div>
               ) : (
                 filtered.map((prompt, index) => (
@@ -224,10 +225,10 @@ export default function QuickSearch(): React.ReactElement {
             </div>
 
             <div className="quick-footer">
-              <span className="mr-auto">{showingExamples ? '示例 Prompt' : '我的 Prompt'} · {filtered.length}</span>
-              <span>↑↓ 选择</span>
-              <span>Enter 复制</span>
-              <span>Esc 关闭</span>
+              <span className="mr-auto">{showingExamples ? tr("示例 Prompt") : tr("我的 Prompt")} · {filtered.length}</span>
+              <span>{tr("↑↓ 选择")}</span>
+              <span>{tr("Enter 复制")}</span>
+              <span>{tr("Esc 关闭")}</span>
             </div>
           </>
         )}

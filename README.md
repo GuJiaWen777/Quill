@@ -15,6 +15,7 @@
   &nbsp; · &nbsp; <a href="#管理-skill">管理 Skill</a>
   &nbsp; · &nbsp; <a href="#skill-版本库与换机">版本库与换机</a>
   &nbsp; · &nbsp; <a href="docs/guide.md">使用指南</a>
+  &nbsp; · &nbsp; <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -26,18 +27,30 @@
 
 ## 下载与安装
 
-**[Quill v1.9.0](https://github.com/GuJiaWen777/Quill/releases/tag/v1.9.0) · Windows x64**　日常使用推荐安装版。想先试用或随身携带数据，可选便携版。两种版本都能离线保存 Skill 版本，无需安装 Git 或登录 GitHub。
+**[Quill v1.10.0 正式版](https://github.com/GuJiaWen777/Quill/releases/tag/v1.10.0) · Windows x64**　日常使用推荐安装版。想先试用或随身携带数据，可选便携版。两种版本都能离线保存 Skill 版本，无需安装 Git 或登录 GitHub。
 
 | 下载 | 如何启动 | 默认数据位置 |
 | --- | --- | --- |
-| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.9.0/Quill-1.9.0-Setup-x64.exe) · 4.34 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\Quill` |
-| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.9.0/Quill-1.9.0-Portable-x64.zip) · 5.74 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
+| [安装版 · EXE](https://github.com/GuJiaWen777/Quill/releases/download/v1.10.0/Quill-1.10.0-Setup-x64.exe) · 4.37 MiB | 运行安装程序，可设置开机自启。缺少 WebView2 时会联网下载。 | `%APPDATA%\Quill` |
+| [便携版 · ZIP](https://github.com/GuJiaWen777/Quill/releases/download/v1.10.0/Quill-1.10.0-Portable-x64.zip) · 5.77 MiB | 完整解压到可写目录，运行 `quill.exe`。需要已安装 WebView2。 | 程序旁的 `data` 文件夹 |
 
-**从 v1.8.x 升级**时，先保存编辑内容，再从托盘退出 Quill。安装版直接运行新版安装程序。便携版覆盖程序文件时保留 `data/`。原有平台和路径会保留，如需加入 Pi，请在「设置 → 平台与目录」中启用并保存。
+[下载校验](docs/guide.md#下载与校验) · [安装与升级](docs/guide.md#安装版与迁移) · [便携版迁移](docs/guide.md#便携版)
+
+**从 v1.8.x 或 v1.9.0 升级**时，先保存编辑内容，再从托盘退出 Quill。安装版沿用原目录，便携版覆盖程序文件时保留 `data/`。原有平台、排序与路径会保留，界面默认延续简体中文。
 
 **从 Quill v1.3.0 升级**时，先从托盘退出旧版。安装版首次启动会迁移旧数据目录，便携版请保留 `data` 文件夹。详见[升级与迁移](docs/guide.md#从-quill-v130-升级)。
 
 **从 AIBench Lite 升级**时，首次需要手动下载。先从托盘退出旧版，再按[原版本的迁移步骤](docs/guide.md#从-aibench-lite-升级)操作。早期 Electron 版请使用[备份与恢复](docs/guide.md#从-electron-迁移)。
+
+## v1.10.0 新功能
+
+- 在「外观与语言」选择跟随系统、简体中文或 English。旧配置保留中文，切换界面语言不会改动 Prompt、Skill 或自定义名称。
+- 在「常规」选择关闭主窗口后保留托盘、退出或每次询问。「快捷键」支持录制和恢复默认组合。
+- 在「备份与恢复」中设置自动备份保留份数，范围为 1–365 份。下次自动备份成功后才会按新上限清理旧备份。
+- 在「存储与数据」查看各类数据占用，按需清理 WebView2 磁盘缓存。在「关于 Quill」查看帮助、复制诊断信息或打开安装版卸载向导。
+- 偏好即时生效。平台和目录单独保存，离开前会提示未保存的改动。[了解备份、重置与卸载范围](docs/guide.md#桌面偏好)
+
+![Quill 设置页，示例使用隔离配置和自定义快捷键](docs/screenshots/settings-zh.png)
 
 ## 管理平台与目录
 
@@ -57,7 +70,7 @@
 2. 输入关键词，用 <kbd>↑</kbd> <kbd>↓</kbd> 选择，按 <kbd>Enter</kbd> 复制。也可以直接单击一条 Prompt。
 3. 回到聊天窗口或编辑器，按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴。
 
-第一次打开时，可以用内置示例试试。关闭主窗口后，快捷面板仍可用。要修改快捷键，请打开「设置 → 桌面偏好」。
+第一次打开时，可以用内置示例试试。默认关闭主窗口后，快捷面板仍可用。要修改快捷键，请打开「设置 → 快捷键」。
 
 ### 把常用 Prompt 存成模板
 
@@ -135,8 +148,8 @@ Quill 按目录名把同一个 Skill 的多个副本列在一行。例如，`cod
 ## 备份与更新
 
 - Skill 版本历史单独保存在本机，常规 ZIP 备份不含这部分历史。离线换机请按[版本库与换机](docs/guide.md#版本库与换机)复制版本库和方案配置。
-- 在「设置 → 备份与恢复」中**导出备份**，可选择包含已启用目录中的 Skill。每日自动备份只保存 Prompt、配置和归档，保留最近 7 份。
-- 在「设置 → 桌面偏好」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
+- 在「设置 → 备份与恢复」中**导出备份**，可选择包含已启用目录中的 Skill。每日自动备份只保存 Prompt、配置和归档，默认保留最近 7 份，可改为 1–365 份。
+- 在「设置 → 关于 Quill」中**检查更新**，手动下载对应版本。升级便携版时先退出程序，保留 `data` 文件夹，再将新 ZIP 解压到原目录。
 
 ## 本地开发
 
@@ -147,4 +160,4 @@ npm ci
 npm run dev
 ```
 
-测试与打包命令见[开发指南](docs/guide.md#开发)，后端模块见[代码结构](docs/guide.md#代码结构)。
+运行 `npm run build` 在 `release/` 生成 v1.10.0 安装版和便携版。测试与打包命令见[开发指南](docs/guide.md#开发)，后端模块见[代码结构](docs/guide.md#代码结构)。

@@ -278,7 +278,16 @@ export interface UpdateSkillInput {
 
 export type ImportRow = Pick<PromptItem, 'title' | 'body' | 'tags'>
 
+export type Language = 'system' | 'en' | 'zh-CN'
+export type DesktopAction = 'data' | 'install' | 'issues' | 'repository' | 'notices' | 'cache' | 'uninstall' | 'quit'
+export interface StorageReport { database: number; archive: number; library: number; backups: number; cache: number }
+
 export interface DesktopStatus {
+  language: Language
+  locale: Exclude<Language, 'system'>
+  closeAction: 'tray' | 'exit' | 'ask'
+  retention: number
+  installed: boolean
   portable: boolean
   startup: 'off' | 'normal' | 'silent' | 'portable' | 'unknown' | 'other'
   shortcut: string
@@ -295,7 +304,9 @@ export interface DesktopStatus {
 
 export interface DesktopApi {
   status: () => Promise<DesktopStatus>
-  set: (key: 'startup' | 'shortcut' | 'autoBackup' | 'autoCheck', value: string | boolean) => Promise<void>
+  action: (action: DesktopAction) => Promise<void>
+  storage: () => Promise<StorageReport>
+  set: (key: 'startup' | 'shortcut' | 'autoBackup' | 'autoCheck' | 'retention' | 'language' | 'closeAction', value: string | boolean | number) => Promise<void>
   onChanged: (callback: () => void) => () => void
   openBackups: () => Promise<void>
   check: () => Promise<void>

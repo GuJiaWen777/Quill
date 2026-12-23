@@ -37,7 +37,12 @@ async function launch(dir, home, check) {
     const ctx = browser.contexts()[0]
     const page = ctx.pages()[0] ?? await ctx.waitForEvent('page', { timeout: 8000 })
     await page.getByTestId('nav-settings').click({ timeout: 8000 })
-    await page.getByText('便携版不会修改系统启动项。').waitFor({ timeout: 6000 })
+    const desktop = await page.evaluate(() => window.quill.desktop.status())
+    assert.equal(desktop.language, 'system')
+    assert.equal(desktop.installed, false)
+    assert.equal(desktop.portable, true)
+    await page.getByText(desktop.locale === 'en' ? 'Portable mode leaves Windows startup unchanged.' : '便携版不会修改系统启动项。').waitFor({timeout:6000})
+    await assert.rejects(page.evaluate(()=>window.quill.desktop.action('uninstall')))
     const root = path.join(dir, 'data')
     const info = await page.evaluate(() => window.quill.backup.info())
     assert.equal(info.dataDir, root)

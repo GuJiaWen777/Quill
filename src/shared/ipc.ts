@@ -43,6 +43,8 @@ export interface IpcContract {
   'library:environment': { args: []; result: SyncTools }
   'library:setup': { args: [target: SetupLink]; result: void }
   'library:run': { args: [command: LibraryCommand]; result: LibraryState }
+  'desktop:storage': DesktopRequest<'storage'>
+  'desktop:action': DesktopRequest<'action'>
   'desktop:status': DesktopRequest<'status'>
   'desktop:set': DesktopRequest<'set'>
   'desktop:openBackups': DesktopRequest<'openBackups'>
