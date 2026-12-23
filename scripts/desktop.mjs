@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve, delimiter } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
+import { checkVersion, manifest } from './release.mjs'
+
 const env = { ...process.env }
 if (existsSync('.tools/cargo/bin/cargo.exe')) {
   env.CARGO_HOME = resolve('.tools/cargo')
@@ -34,7 +36,8 @@ if (action === 'dev') {
 }
 
 const { productName, version } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
-const prefix = 'release/' + productName + '-' + version
+const name = checkVersion()
+const prefix = 'release/' + name
 const loader = 'WebView2Loader.dll'
 if (gnu && !existsSync(join(output, loader))) throw Error('Missing ' + loader)
 mkdirSync('release', { recursive: true })
@@ -42,11 +45,11 @@ mkdirSync('release', { recursive: true })
 // Only package the executable, its loader, notices and the portable-mode marker, never user data.
 const portable = prefix + '-Portable-x64.zip'
 run('tar.exe', '-a', '-cf', resolve(portable), '-C', resolve(output),
-  'quill.exe', ...(gnu ? [loader] : []), '-C', resolve('src-tauri'), 'portable.txt', 'GIT-NOTICES.txt')
+  'quill.exe', ...(gnu ? [loader] : []), '-C', resolve('src-tauri'), 'portable.txt', 'GIT-NOTICES.txt', '-C', resolve('.'), 'LICENSE')
 console.log('Portable:', portable)
 if (action === 'portable') process.exit(0)
 
-const resources = { 'GIT-NOTICES.txt': 'GIT-NOTICES.txt' }
+const resources = { 'GIT-NOTICES.txt': 'GIT-NOTICES.txt', '../LICENSE': 'LICENSE' }
 if (gnu) resources['target/release/' + loader] = loader
 const config = { bundle: { resources } }
 execFileSync(process.execPath, [cli, 'bundle', '--ci', '--bundles', 'nsis', '--config', JSON.stringify(config)], {
@@ -56,3 +59,4 @@ copyFileSync(
   join(output, 'bundle/nsis', productName + '_' + version + '_x64-setup.exe'),
   prefix + '-Setup-x64.exe'
 )
+manifest('write', name)

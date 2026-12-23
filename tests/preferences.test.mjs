@@ -78,7 +78,7 @@ test('legacy preferences, language, pending edits, storage, cache scope and loca
     await page.keyboard.press('Escape')
     await button('Copy diagnostics').click()
     const info=await page.evaluate(()=>window.testDiagnostic)
-    assert.match(info,/Quill 1\.10\.0/)
+    assert.equal(info.split('\n')[0], 'Quill ' + initial.version)
     assert.doesNotMatch(info,/Users|AppData|quill-preferences|设置|@|:\\/)
     await nav('skills')
     await page.getByText('demo',{exact:true}).first().waitFor()
